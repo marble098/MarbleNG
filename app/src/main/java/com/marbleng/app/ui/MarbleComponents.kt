@@ -68,7 +68,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -838,10 +837,26 @@ internal fun MarbleButton(
             content = content
         )
 
-        MarbleButtonStyle.SECONDARY -> OutlinedButton(
+        // MARBLE_POLISH_V282 — the product has no outlines, and the secondary button was the last one:
+        // a 1dp hairline rectangle that read as a different app beside the tonal primary and the
+        // quiet destructive. It is a tonal *quiet* button now: the same shape and haptics as the
+        // other three, with the surface tone as its ground and the tinted ink as its voice, so two
+        // buttons side by side are two weights of one control instead of a control and a box.
+        MarbleButtonStyle.SECONDARY -> FilledTonalButton(
             onClick = tapped,
             modifier = sized,
             enabled = enabled,
+            colors = if (colorOverride != null) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colorOverride.copy(alpha = MarbleWash.FAINT),
+                    contentColor = colorOverride
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = colors.surfaceContainerHighest,
+                    contentColor = colors.onSurface
+                )
+            },
             content = content
         )
 

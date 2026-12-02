@@ -6,14 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -198,28 +195,34 @@ internal fun MarbleClipboardNotePill(
     val note = IntakeClassifier.clipboardNote(kind)
     if (note.isBlank()) return
 
+    // MARBLE_POLISH_V282 — this pill was the only *filled* secondary container on the intake page:
+    // a 14dp spark sitting on a saturated lavender slab, which on Amoled/True-black was the
+    // brightest object on the sheet and on every theme read as a warning rather than an offer. The
+    // offer is now a wash of the ink it belongs to (one tone, one container, from the token file),
+    // so it sits *under* the intake cells instead of over them, and the glyph keeps its contrast
+    // because the ink is resolved with the ground instead of assumed.
     Row(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(percent = 50))
-            .background(colors.secondaryContainer)
+            .background(colors.secondary.copy(alpha = MarbleWash.SOFT))
             .clickable(role = Role.Button) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = MarbleSpace.TILE.dp, vertical = MarbleSpace.SM.dp)
+            .padding(horizontal = MarbleSpace.TILE.dp, vertical = MarbleSpace.MD.dp)
             .testTag("add-server-clipboard-note"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
     ) {
         MarbleGlyphIcon(
             glyph = MarbleGlyph.SPARK,
-            color = colors.onSecondaryContainer,
+            color = colors.secondary,
             modifier = Modifier.size(14.dp)
         )
         Text(
             text = trx(note),
-            color = colors.onSecondaryContainer,
+            color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis

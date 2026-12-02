@@ -79,6 +79,7 @@ import com.marbleng.app.ui.theme.MarbleElevation
 import com.marbleng.app.ui.theme.MarbleExpressiveTheme
 import com.marbleng.app.ui.theme.MarbleRadius
 import com.marbleng.app.ui.theme.MarbleSpace
+import com.marbleng.app.ui.theme.MarbleWash
 import com.marbleng.app.ui.theme.MarbleSpec
 import com.marbleng.app.ui.theme.ProvideMarbleMotion
 import com.marbleng.app.ui.theme.isTrueBlack
@@ -760,7 +761,12 @@ private fun MarbleNavigationRail(
                 colors = NavigationRailItemDefaults.colors(
                     selectedIconColor = accent,
                     selectedTextColor = accent,
-                    indicatorColor = colors.secondaryContainer
+                    // MARBLE_POLISH_V282 — the wide rail's selected pill was the raw
+                    // `secondaryContainer` while the narrow dock has painted its selection with the
+                    // tab's own `accent` for two passes. Two navigations of one product were therefore
+                    // drawing the same state in two colours, and on True-black the rail's was a pale
+                    // slab. It is the accent washed, exactly as the dock's own indicator is.
+                    indicatorColor = accent.copy(alpha = MarbleWash.TINT)
                 )
             )
         }

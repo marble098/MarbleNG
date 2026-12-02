@@ -4239,7 +4239,9 @@ check(
 check(
     "V242 server rows reserve their columns, key their swipe state and speak RTL",
     "internal fun ServerRowContent(" in files["serversScreen"]
-    and ".width(88.dp)" in files["serversScreen"]
+    # MARBLE_POLISH_V282 — the reserved 88dp was typed into the row and separately declared in the
+    # deck; the row reads the deck now, and the pin follows the single source of truth.
+    and "ServersDeck.PING_COLUMN_WIDTH_DP.dp" in files["serversScreen"]
     and ".size(48.dp)" in files["serversScreen"]
     and "key(profile.id)" in files["serversScreen"]
     and "LaunchedEffect(pendingDelete, profile.id)" in files["serversScreen"]
@@ -4285,7 +4287,12 @@ check(
     and "fun ActiveServerCard(" in files["serversScreen"]
     and "fun ServerPingCell(" in files["serversScreen"]
     and "fun PingBars(" in files["serversScreen"]
-    and "fun PingSkeleton(" in files["serversScreen"]
+    # MARBLE_SERVERS_SELECTOR_V282 — the waiting state is drawn *inside* the same fixed capsule a
+    # measured reading uses (so the column cannot twitch as a sweep walks the list), which retired
+    # the separate pill-shaped `PingSkeleton`. The rule V243 defended — one reserved ping cell, one
+    # level meter, one search line — is unchanged; a second waiting shape would have broken it.
+    and "fun PingSkeleton(" not in files["serversScreen"]
+    and "MarbleSkeleton(" in files["serversScreen"]
     and "MarbleIconButton(" in files["serversScreen"]
     and "MarbleHealthPill(" in files["serversScreen"]
     and "repo.stopVpn()" in files["serversScreen"]
@@ -4374,7 +4381,15 @@ check(
     and "repo.selectLibrarySource(" in files["serversScreen"]
     and 'contentDescription = trx("Manage sources")' in files["serversScreen"]
     and "onClick = { librarySheetOpen = true }" in files["serversScreen"]
-    and "ServerAutoSelectButton(" in files["serversScreen"]
+    # MARBLE_SERVERS_SELECTOR_V282 — the sheet is a *selector* now (a choice strip plus one detail
+    # card), and Auto-Select moved from a lone circular target beside the search field to the
+    # long-press of the labelled Test-all pill. The rule this invariant defends is unchanged: a
+    # library is chosen in exactly one place, and the page above the list is servers. The old circle
+    # is named as *retired* so a later pass cannot bring a third sweep control back.
+    and "ServerAutoSelectButton(" not in files["serversScreen"]
+    and "internal fun ServersTestPill(" in files["serversScreen"]
+    and "onAutoSelect = {" in files["serversScreen"]
+    and "repo.testSource(repo.librarySourceFilter)" in files["serversScreen"]
     and "ServerActionBubble(" in files["serversScreen"],
 )
 
@@ -5138,7 +5153,10 @@ check(
     'if (selectedId != "all") LazyRow(' not in files["serversScreen"]
     and 'contentDescription = trx("Manage sources")' in files["serversScreen"]
     and "librarySheetOpen = true" in files["serversScreen"]
-    and "servers-auto-select" in files["serversScreen"],
+    # MARBLE_SERVERS_SELECTOR_V282 — the sweep control is the labelled Test-all pill; the polygon
+    # that used to carry it alone (`servers-auto-select`) is gone, and its verb is the pill's hold.
+    and 'testTag("servers-test-all")' in files["serversScreen"]
+    and "servers-auto-select" not in files["serversScreen"],
 )
 
 # ---------------------------------------------------------------------------
@@ -5156,6 +5174,12 @@ check(
     and "MarbleSpec.HEADER_ACTION_SIZE_DP.dp" in v250_surfaces
     and 'server-group-action-' in files["serversScreen"]
     and 'server-source-action-' in files["serversScreen"]
+    # MARBLE_SERVERS_SELECTOR_V282 — the rule is stronger, not weaker: a *group header* now carries
+    # two targets (the test, then the overflow) in the same reserved 48dp column, and the card the
+    # sheet draws keeps one column whatever its subscription is (test, then ⋯, or nothing at all for
+    # "All sources"), so a long subscription name cannot move either.
+    and 'MarbleActionColumn(tag = "server-group-action-' in files["serversScreen"]
+    and 'tag = "server-source-action-" + card.id,' in files["serversScreen"]
     and "internal fun SourceLibraryCard(" in files["serversScreen"]
     and "class ServerActionAlignmentV250Test" in v250_alignment_test
     and "fun sourceCardsReserveTheActionColumnEvenWhenTheyHaveNoMenu()" in v250_alignment_test,
@@ -5298,7 +5322,10 @@ check(
     # exact box the spinner used to fill.
     and "MarbleWaveRing(" in files["shellUi"]
     and "MarbleWaveRing(" in files["homeScreen"]
-    and "HomeMetricBentoTile(" in files["homeScreen"]
+    # MARBLE_POLISH_V282 — the ping/exit tile pair under the route strip is retired, so the tile
+    # that framed it is too; the *rule* it was pinned for (no non-Expressive circle or grid line on
+    # Home) is unchanged and is what the lines around this one still assert.
+    and "HomeMetricBentoTile(" not in files["homeScreen"]
     and ".clip(CircleShape)" not in files["homeScreen"]
     and ".clip(CircleShape)" not in files["shellUi"]
     and "border(1.dp, colors.outlineVariant" not in v252_formatters,
@@ -5455,7 +5482,10 @@ check(
     # reading its own defaults.
     and "HomeWidget.entries.forEachIndexed" not in files["settingsAppearance"]
     and "Home Settings" not in files["settingsAppearance"]
-    and "widgets.showRouteCard || widgets.showIpBox" in v256_home
+    # MARBLE_POLISH_V282 — the identity tile left Home, so the section is one gate, not a pair, and
+    # the two parameters that existed only to draw it are gone instead of being left unread.
+    and "visible = widgets.showRouteCard," in v256_home
+    and "showIpBox" not in v256_home
     and "visible = widgets.showPresets" in v256_home
     and "visible = widgets.showSpeedGraph" in v256_home
     and "widgetStyle.showsHomeHero" in v256_home
@@ -5818,8 +5848,15 @@ check(
     and "internal fun sourceCardGround(" in files["planCards"]
     and "MarblePlanPlate(status = plan, persian = Tr.now.language == MarbleLanguage.FA)"
     in files["serversScreen"]
-    and "MarbleSourceStripe(id = card.id, selected = selected)" in files["serversScreen"]
     and "alternate = index % 2 == 1" in files["serversScreen"]
+    and "internal fun SourceLibraryCard(" in files["serversScreen"]
+    # MARBLE_SERVERS_SELECTOR_V282 — the plate, the stripe and the zebra are the card's again, because
+    # V282 kept the card as the sheet's only picker instead of inventing a second one. The selector
+    # *does* draw one further stripe — the chosen subscription's, in the manager's own header — so both
+    # claims are pinned rather than one replacing the other.
+    and "MarbleSourceStripe(id = subscription.id, selected = false, height = 46.dp)"
+    in files["serversScreen"]
+    and "MarbleSourceStripe(id = card.id, selected = selected)" in files["serversScreen"]
     # Tests: the model's calendar and tones, and the inflated card's plate.
     and "fun aPlanWithNoCeilingDrawsNoBarAndSaysSoInWords()" in files["planUiTest"]
     and "fun expiryIsCountedInCalendarDaysNotInHours()" in files["planTest"]
@@ -7075,6 +7112,188 @@ check(
     and "everyToneResolvesToExactlyOneColourRole" in v281_test
     and "theConnectionVerdictIsOneTableEverywhere" in v281_test
     and "noRawMaterialControlSurvivesOutsideItsOwner" in v281_test,
+)
+
+# ---------------------------------------------------------------------------
+# MARBLE_POLISH_V282 — the reported visual defects, fixed where they were measured.
+# ---------------------------------------------------------------------------
+v282_doc = read("docs/POLISH_V282.md")
+v282_test = read("app/src/test/java/com/marbleng/app/ui/PolishV282Test.kt")
+v282_tokens = read("app/src/main/java/com/marbleng/app/ui/theme/MarbleTokens.kt")
+v282_type = read("app/src/main/java/com/marbleng/app/ui/theme/MarbleType.kt")
+v282_hero = read("app/src/main/java/com/marbleng/app/ui/MarbleHomeHero.kt")
+v282_intake = read("app/src/main/java/com/marbleng/app/ui/AddServerGrid.kt")
+v282_settings = read("app/src/main/java/com/marbleng/app/ui/SettingsScreen.kt")
+v282_deck = read("app/src/main/java/com/marbleng/app/core/ServersDeck.kt")
+v282_surfaces = read("app/src/main/java/com/marbleng/app/ui/MarbleExpressiveSurfaces.kt")
+
+check(
+    "V282 one tabular voice, resolved per string instead of assumed",
+    # The bug: `FontFamily.Monospace` on a Persian sentence, a Persian digit or a `·` fell back to a
+    # second font inside one line. The rule now has one home and one test.
+    "fun marbleTabularSafe(" in v282_type
+    and "fun marbleNumericFamily(" in v282_type
+    and "TABULAR_SAFE" in v282_type
+    and "marbleNumericFamily(value)" in files["homeScreen"]
+    and "marbleNumericFamily(metric.value + metric.unit)" in v282_hero
+    and "class PolishV282Test" in v282_test
+    and "fun onlyAsciiAndDigitsMayBeSetInTheMonospaceFace()" in v282_test
+    and "fun theResolverKeepsTheNumberAndDropsTheFallback()" in v282_test,
+)
+
+check(
+    "V282 an action column stacks its verbs, so a new one is never drawn under an old one",
+    # The reported bug this closed: the column was a `Box`, and V282 put a measurement target beside
+    # the overflow in both the group header and the source card, so the newer verb sat *under* the
+    # older one and a thumb could not reach it. One component, one direction, both call sites read it.
+    "internal fun MarbleActionColumn(" in v282_surfaces
+    and "verticalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp, Alignment.CenterVertically)"
+    in v282_surfaces
+    and "    Column(\n        modifier = modifier\n            .width(MarbleSpec.HEADER_ACTION_SIZE_DP.dp)"
+    in v282_surfaces
+    # The header states how many verbs it draws, and the model owns the height that needs.
+    and "ServersDeck.groupHeaderHeightDp(if (sub != null) 2 else 1).dp" in files["serversScreen"]
+    and "ServersDeck.libraryCardHeightDp(if (card.subscription != null) 2 else 1).dp" in files["serversScreen"]
+    and "fun groupHeaderHeightDp(actionCount: Int): Int" in v282_deck
+    and "fun libraryCardHeightDp(actionCount: Int): Int" in v282_deck
+    and "fun aHeadersTestAndItsOverflowAreTwoPlacesNotOne()" in v282_test
+    and "fun bothActionColumnsFitTheRoomTheirBoxReserves()" in v282_test
+    and "fun aHeaderAndACardReserveRoomForEveryVerbTheyDraw()" in v282_test,
+)
+
+check(
+    "V282 the ping column is one width in every state, and the row never slices a name",
+    # Fixed capsule width, end-aligned digits, waiting drawn *inside* the same box, two-line transport.
+    "const val PING_CAPSULE_WIDTH_DP: Int = 76" in v282_deck
+    and "ServersDeck.PING_CAPSULE_WIDTH_DP.dp" in files["serversScreen"]
+    and "textAlign = TextAlign.End" in files["serversScreen"]
+    and "marbleNumericFamily" not in files["serversScreen"]
+    and "maxLines = 2," in files["serversScreen"]
+    # The RTL flag fan is direction-free: no signed offset, and stacking is explicit.
+    and "if (isRtl) -1f else 1f" not in files["serversScreen"]
+    and ".zIndex((codes.size - index).toFloat())" in files["serversScreen"]
+    and "fun thePingCapsuleIsOneFixedWidthAndEndsOnOneEdge()" in v282_test
+    # A single node is measured from the reading it already prints: one tap, and no 32dp target.
+    and "onPing: (() -> Unit)? = null" in files["serversScreen"]
+    and "runServerMenu(profile, ServerMenuAction.PING)" in files["serversScreen"]
+    and "fun theRowMeasuresItselfFromTheReadingItPrints()" in v282_test,
+)
+
+check(
+    "V282 the sources sheet selects instead of listing, and the test is one tap",
+    "internal fun ServersLibrarySheetContent(" in files["serversScreen"]
+    and "MarbleSectionHeader(title = trx(\"Choose a source\"))" in files["serversScreen"]
+    # One card per source — the product's card — and never a second picker beside it.
+    and "cards.forEachIndexed { index, card ->" in files["serversScreen"]
+    and "SourceLibraryCard(" in files["serversScreen"]
+    and "onPingSource = { sourceId -> repo.testSource(sourceId) }" in files["serversScreen"]
+    and 'testTag("server-source-test-" + card.id)' in files["serversScreen"]
+    # The group header's own test target, in the column that was already reserved for it.
+    and 'testTag("server-group-test-${bucket.id}")' in files["serversScreen"]
+    and "repo.probeCurrentName" in files["serversScreen"]
+    # The *summary pill row* stays retired: the sheet never draws a second picker beside the cards.
+    and "private fun LibrarySummaryPill(" not in files["serversScreen"]
+    and "fun theSelectorDrawsOneCardPerSourceAndNoSecondPicker()" in v282_test
+    and "fun oneTapOnACardsTestMeasuresThatSourceAndConnectsToNothing()" in v282_test
+    and "fun everyCardKeepsItsActionColumnWhateverItHolds()" in v282_test,
+)
+
+check(
+    "V282 the page leads with a labelled sweep and keeps Auto-Select on the hold",
+    "internal fun ServersTestPill(" in files["serversScreen"]
+    and 'testTag("servers-test-all")' in files["serversScreen"]
+    # The pill owns a whole row of its own: the first draft put it inside the search line and
+    # squeezed the field to 96dp on a 360dp phone, which is the cramped row it was meant to replace.
+    and 'item(key = "servers-test-strip")' in files["serversScreen"]
+    # The sheet's own 48dp target for a source with no manager, and a column drawn even then.
+    and 'testTag("server-source-test-" + card.id)' in files["serversScreen"]
+    and "onLongClick = {" in files["serversScreen"]
+    and "onAutoSelect = {" in files["serversScreen"]
+    and "repo.testSource(repo.librarySourceFilter)" in files["serversScreen"]
+    and "fun theSweepIsALabelledTargetThatCountsAndStops()" in v282_test
+    and "fun whileASweepRunsThePillBecomesItsOwnStopAndPrintsItsProgress()" in v282_test,
+)
+
+check(
+    "V282 Home prints its four facts once, on two real tonal steps",
+    # The duplicate pair and the tile that framed it are gone; the section is the route alone.
+    "HomeMetricBentoTile(" not in files["homeScreen"]
+    and "visible = widgets.showRouteCard," in files["homeScreen"]
+    and "showIpBox" not in files["homeScreen"]
+    and "HomeTelemetryCard(" in files["homeScreen"]
+    # The IP tab is still reachable from Home — through the hero's EXIT cell, which is where the
+    # address it opens is actually printed.
+    and "HeroMetricKind.EXIT -> onOpenIpPage()" in files["homeScreen"]
+    # The two standalone plates are a tonal lift now, not the page surface at 38 % (a hole on dark).
+    and "colors.surface.copy(alpha = MarbleVeil.GHOST)" not in v282_hero
+    and "surfaceContainerHigh.copy(alpha = MarbleVeil.QUIET)" in v282_hero
+    # The flexible half of the hero's caption line is the overline, so the engine pill keeps its word
+    # instead of being clipped to `sing…`.
+    and "modifier = Modifier.weight(1f, fill = false)," in v282_hero
+    # The route strip's new test capsule keeps its 40dp geometry *and* the platform's 48dp hit area.
+    and ".minimumInteractiveComponentSize()" in files["homeScreen"]
+    and "fun theRoutesTestCapsuleKeepsItsFortyDpLookAndItsFortyEightDpThumb()" in v282_test,
+)
+
+check(
+    "V282 the remaining pages: one hit ring, one quiet offer, one button without an outline",
+    # 48dp ring around the 18/10dp selection mark.
+    ".size(MarbleSpec.HEADER_ACTION_SIZE_DP.dp)" in v282_settings
+    and "Role.RadioButton" in v282_settings
+    # The clipboard offer is a wash of its ink, not the brightest slab on the intake sheet.
+    and "colors.secondary.copy(alpha = MarbleWash.SOFT)" in v282_intake
+    and "colors.onSecondaryContainer" not in v282_intake
+    # The product has no outlines; SECONDARY is tonal.
+    and "MarbleButtonStyle.SECONDARY -> FilledTonalButton(" in files["marbleComponents"]
+    and "import androidx.compose.material3.OutlinedButton" not in files["marbleComponents"]
+    and "fun theQuietButtonIsTonalSoTheProductHasNoOutlineLeft()" in v282_test,
+)
+
+check(
+    "V282 the last raw tokens: one ground per plate, one selection colour for both navigations",
+    # The plan plate stacked the page surface at 55 % under a container at 55 %: on a dark theme the
+    # first layer is a hole and the second paints over it. One tonal ground, drawn once.
+    (
+        "colors.surfaceContainerHigh)\n            .background(tones.plum.container.copy(alpha = MarbleWash.SOFT))"
+        in read("app/src/main/java/com/marbleng/app/ui/MarblePlanCards.kt")
+    )
+    # The selected row's slab was the raw light-theme secondary container at 38 %.
+    and "colors.primary.copy(alpha = MarbleWash.SOFT)" in files["serversScreen"]
+    and "colors.secondaryContainer.copy(alpha = MarbleVeil.GHOST)" not in files["serversScreen"]
+    # The header's two badged controls used the same raw light token; they use the tone layer now.
+    and "colors.tertiaryContainer" in files["serversScreen"]
+    and "colors.secondaryContainer" not in files["serversScreen"]
+    # The wide rail painted its selected tab with a raw token while the dock painted the same state
+    # with the tab's accent; one state, one colour now.
+    and "indicatorColor = accent.copy(alpha = MarbleWash.TINT)" in read(
+        "app/src/main/java/com/marbleng/app/ui/MarbleApp.kt"
+    )
+    # The routing page's only outlined card is a kit card.
+    and "borderColor = colors.success.copy(alpha = MarbleVeil.GHOST)" not in read(
+        "app/src/main/java/com/marbleng/app/ui/SettingsRoutingPages.kt"
+    )
+    # The QR keeps its literal near-black-on-white contrast — a camera reads it — and says so.
+    and "color = Color(0xFF1C1C1E)," in files["serversScreen"]
+    and "a QR that fails to scan on a" in files["serversScreen"],
+)
+
+check(
+    "V282 the 18dp rung exists, the chapter is crowned and the lexicon still answers",
+    "const val PROSE: Int = 18" in v282_tokens
+    # The rung changed a *behaviour* (`nearest(18)` used to snap to 20), so V281's pin moved with it
+    # instead of becoming a stale assertion.
+    and "assertEquals(MarbleSpace.PROSE, MarbleSpace.nearest(18))" in read(
+        "app/src/test/java/com/marbleng/app/ui/OneLanguageV281Test.kt"
+    )
+    and "object MarbleSpace" in v282_tokens
+    and "MARBLE_POLISH_V282" in files["serversScreen"]
+    and "MARBLE_POLISH_V282" in files["homeScreen"]
+    and "MARBLE_POLISH_V282" in v282_doc
+    and "V282: `docs/POLISH_V282.md`" in files["readme"]
+    and "is the newest chapter" in files["readme"]
+    and '"Test all" to "' in files["persianLexicon"]
+    and '"Choose a source" to "' in files["persianLexicon"]
+    and '"No route yet" to "' in files["persianLexicon"],
 )
 
 failed = [name for name, passed in checks if not passed]

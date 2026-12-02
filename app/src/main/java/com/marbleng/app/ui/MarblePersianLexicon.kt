@@ -2084,6 +2084,16 @@ private val FaLexicon: Map<String, String> = mapOf(
     "Measuring" to "در حال اندازه‌گیری",
     "Measure this subscription" to "اندازه‌گیری این اشتراک",
     "Measure every server" to "اندازه‌گیری همهٔ سرورها",
+    // MARBLE_SERVERS_SELECTOR_V282 — the labelled sweep on the servers toolbar, and the selector
+    // that replaced the sources sheet's card list.
+    "Test all" to "تست همه",
+    "Stop measuring" to "توقف اندازه‌گیری",
+    "Measure and connect to the fastest" to "اندازه‌گیری و اتصال به سریع‌ترین",
+    "Choose a source" to "انتخاب یک منبع",
+    "Test source" to "تست این منبع",
+    "Measured by the flag sweep" to "اندازه‌گیری‌شده با جاروب پرچم‌ها",
+    "located" to "شناخته‌شده",
+    "No route yet" to "هنوز مسیری انتخاب نشده",
     "Open ping settings" to "باز کردن تنظیمات پینگ",
     "The route on screen, through the tunnel when one is up" to
         "مسیر روی صفحه، از داخل تونل وقتی تونل برقرار است",

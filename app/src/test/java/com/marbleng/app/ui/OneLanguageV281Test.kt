@@ -277,6 +277,20 @@ class OneLanguageV281Test {
     // ------------------------------------------------------------------ the scales themselves
 
     @Test
+    fun theSpaceScaleKeepsAnEvenRhythmAcrossItsNewRung() {
+        // MARBLE_POLISH_V282 — adding a rung may not turn a 2dp-grid scale into an 18-then-20 step
+        // with a hidden hole. Every gap between neighbours is 2, 4, 6 or 8, and PROSE is the step
+        // below XL, not a rung invented to paper over a rounding.
+        val gaps = MarbleSpace.SCALE.zipWithNext { a, b -> b - a }
+        assertTrue("a scale gap is too large: $gaps", gaps.all { it in setOf(2, 4, 6, 8) })
+        assertEquals(
+            "18 must sit between TILE and XL",
+            listOf(MarbleSpace.TILE, MarbleSpace.PROSE, MarbleSpace.XL),
+            MarbleSpace.SCALE.filter { it in setOf(MarbleSpace.TILE, MarbleSpace.PROSE, MarbleSpace.XL) }
+        )
+    }
+
+    @Test
     fun everyScaleIsAscendingUniqueAndSnapsTiesUpwards() {
         listOf(
             "MarbleRadius" to MarbleRadius.SCALE,
@@ -294,7 +308,11 @@ class OneLanguageV281Test {
 
         // A tie is always an optical rung against a structural one, and the structural one wins.
         assertEquals(MarbleSpace.INNER, MarbleSpace.nearest(9))
-        assertEquals(MarbleSpace.XL, MarbleSpace.nearest(18))
+        // MARBLE_POLISH_V282 added the 18dp rung (`PROSE`) between TILE and XL, so an 18 is now
+        // itself instead of snapping up to 20 — which is the whole reason it was added: four
+        // screens set their text-to-edge air at 18 and were being rounded to 20 on one of them.
+        assertEquals(MarbleSpace.PROSE, MarbleSpace.nearest(18))
+        assertEquals(MarbleSpace.XL, MarbleSpace.nearest(19))
         assertEquals(MarbleSpace.SM, MarbleSpace.snapUp(7))
         assertEquals(MarbleSpace.XS, MarbleSpace.snapUp(3))
         assertEquals(MarbleRadius.TILE, MarbleRadius.nearest(18))

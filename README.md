@@ -75,6 +75,31 @@ It focuses on real proxy verification, fast one-tap connection, fail-closed rout
 
 ## The expressive shell: one control, one decision
 
+**V282: `docs/POLISH_V282.md`** is the newest chapter — the reported visual defects, fixed at the
+place they were measured. Measuring is now where the reading is: the ping column of a row is a 48dp
+target that re-probes *that* node, an `⋯` no longer stands between the reader and a subscription's
+test (a 48dp target in each source card's reserved action column, and one in every group header that
+becomes a wave ring only while *that* subscription is the one being probed, read from
+`probeCurrentName`) — and measuring that with geometry rather than a tap found the actual bug behind
+the report: `MarbleActionColumn` was a `Box`, so the second verb in either column was painted *under*
+the `⋯`, both 48dp targets on one 48dp cell. It stacks now, and a header asks the model how tall it has
+to be for the verbs it draws (`ServersDeck.groupHeaderHeightDp`). The page's only sweep is a labelled
+**Test all** pill with its own row —
+`12/79` while it runs, `Stop` under the thumb, Auto-Select on the hold. The sources sheet keeps one
+picker (the product's own card, carrying its plan plate, its test and its manager) instead of the
+second strip the first draft drew beside it, and the source detail card that had no plan to show is
+gone. The row's ping capsule has one fixed width in every state, so the column no longer twitches as
+a sweep walks it, and the transport line may wrap instead of slicing a Persian country name. Home
+lost the ping/exit tile pair that printed the hero's own four facts a second time (and the
+`HomeMetricBentoTile` that framed them); its route strip is one 40dp line with the one measurement
+that re-runs the hero's probe, and the hero's plates take a real tonal
+step instead of the `surface`-at-38 % hole that read as a gap on True Black. One resolver,
+`marbleNumericFamily`, decides per string whether the tabular face may draw it — a Persian digit or
+a middle dot no longer falls back to a second font mid-sentence — and the product's last outline
+(the secondary button) is gone, the settings markers finally have a 48dp hit ring, the RTL flag
+cluster stops walking off its own card, and `MarbleSpace.PROSE` names the 18dp step four sheets kept
+typing.
+
 **V281: `docs/ONE_LANGUAGE_V281.md`** — one design language for every screen. A token layer
 (`MarbleSpace`, `MarbleRadius`, `MarbleWash`, `MarbleVeil`, `MarbleElevation`, `MarbleSelectionRung`)
 replaces 15 corner radii, 14 wash strengths, 20 quieted inks, 12 gaps and 4 shadows; one tone table

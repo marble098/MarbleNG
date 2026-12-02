@@ -122,6 +122,12 @@ class ServerRowLayoutV242Test {
 
         assertTrue("action target is too small: $more", (more.right - more.left) >= 48.dp)
         assertEquals(88.dp, ping.right - ping.left)
+        // MARBLE_POLISH_V282 — the reserved ping column is a *press target* now (a row can be
+        // measured by tapping its own reading), so its height has to be a thumb, not a capsule.
+        assertTrue(
+            "the ping target is under 48dp tall: $ping",
+            (ping.bottom - ping.top) >= 48.dp
+        )
         // RTL: the action sits to the left of the title; ping sits to the left of the details.
         assertTrue("more overlaps title: more=$more title=$title", more.right <= title.left)
         assertTrue("ping overlaps transport: ping=$ping transport=$transport", ping.right <= transport.left)

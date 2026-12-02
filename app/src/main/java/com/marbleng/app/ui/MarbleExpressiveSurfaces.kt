@@ -344,12 +344,22 @@ internal fun MarbleActionColumn(
     tag: String = "",
     content: @Composable () -> Unit
 ) {
-    Box(
+    // MARBLE_SERVERS_SELECTOR_V282 — this was a `Box`: when V282 put a *second* action beside the
+    // overflow (test-this-subscription on a header, test-this-source on a card) the two 48dp targets
+    // were drawn on top of each other, so the newest verb was sitting underneath the oldest one and
+    // was unreachable by touch. A column means a column: the targets stack, the width is the 48dp
+    // every caller reserves, and the height grows by one target per verb instead of staying at one.
+    // A single action is unchanged — a 48 × 48 cell with the glyph centred.
+    Column(
         modifier = modifier
             .width(MarbleSpec.HEADER_ACTION_SIZE_DP.dp)
             .heightIn(min = MarbleSpec.HEADER_ACTION_SIZE_DP.dp)
             .then(if (tag.isBlank()) Modifier else Modifier.testTag(tag)),
-        contentAlignment = Alignment.Center
+        horizontalAlignment = Alignment.CenterHorizontally,
+        // 4dp between verbs: the hair-plus-air the list already uses between a title and its
+        // sub-line, so two stacked targets read as one column and not as two floating buttons.
+        // `ServersDeck.stackedActionsHeightDp` budgets for exactly this number.
+        verticalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp, Alignment.CenterVertically)
     ) {
         content()
     }

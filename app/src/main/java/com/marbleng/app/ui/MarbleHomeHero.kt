@@ -64,6 +64,7 @@ import com.marbleng.app.ui.theme.MarbleVeil
 import com.marbleng.app.ui.theme.MarbleWash
 import com.marbleng.app.ui.theme.marbleDefaultSpatialSpec
 import com.marbleng.app.ui.theme.marbleMotion
+import com.marbleng.app.ui.theme.marbleNumericFamily
 import com.marbleng.app.ui.theme.onToneContainer
 import com.marbleng.app.ui.theme.toneColor
 import com.marbleng.app.ui.theme.toneContainer
@@ -277,6 +278,10 @@ internal fun MarbleHeroPanel(
                         )
                         Text(
                             text = snapshot.overline,
+                            // MARBLE_POLISH_V282 — the overline is the flexible half of this line
+                            // (see the pill below): a caption that says "SECURE TUNNEL" may shorten,
+                            // the one word that names the engine may not.
+                            modifier = Modifier.weight(1f, fill = false),
                             color = onStage.copy(alpha = MarbleVeil.QUIET),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = FontWeight.SemiBold
@@ -288,6 +293,11 @@ internal fun MarbleHeroPanel(
                             .filter { it.isNotBlank() }
                             .joinToString(" · ")
                         if (contextBadge.isNotBlank()) {
+                            // MARBLE_POLISH_V282 — three things shared one line (a dot, a word and a
+                            // pill) and both texts were free to grow, so on a 360dp phone the *pill*
+                            // was the thing that got cut and `Full TUN · sing…` was what a reader
+                            // saw. The flexible half is now the overline — a caption that can be
+                            // shortened — and the pill keeps the word that names the engine.
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(percent = 50))
@@ -446,10 +456,14 @@ private fun HeroMetricCell(
         HeroMetricKind.EXIT -> trx("Exit IP")
     }
 
+    // MARBLE_POLISH_V282 — the cell was `surface` at 38 % alpha over the stage's wash: a *hole* into
+    // whatever sits behind the hero, which on True-black is pure black and on light is a grey dent.
+    // It is one tonal step above the stage now, at the same wash the old stack ended on, so the four
+    // cells read as four raised readings instead of four cut-outs.
     Column(
         modifier = modifier
             .clip(shape)
-            .background(colors.surface.copy(alpha = MarbleVeil.GHOST))
+            .background(colors.surfaceContainerHigh.copy(alpha = MarbleVeil.QUIET))
             .background(onStage.copy(alpha = MarbleWash.FAINT))
             .clickable(role = Role.Button, onClick = onClick)
             .testTag("home-hero-metric-${metric.kind.id}")
@@ -510,7 +524,12 @@ private fun HeroMetricCell(
                         style = if (isMono) {
                             MaterialTheme.typography.titleSmall.copy(
                                 fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum"
+                                fontFeatureSettings = "tnum",
+                                // MARBLE_POLISH_V282 — the uptime and exit cells are set tabular
+                                // because their *digits* should align; a Persian page hands this
+                                // text Persian digits and an address, so the family is resolved
+                                // rather than assumed.
+                                fontFamily = marbleNumericFamily(metric.value + metric.unit)
                             )
                         } else {
                             MaterialTheme.typography.headlineSmallEmphasized.copy(
@@ -547,11 +566,19 @@ private fun HeroRouteStrip(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(MarbleRadius.TILE.dp))
-            .background(colors.surface.copy(alpha = MarbleVeil.GHOST))
-            .background(onStage.copy(alpha = MarbleWash.FAINT))
+            // MARBLE_POLISH_V282 — this plate was the page surface at 38 % alpha under a wash, so on
+            // a dark theme it read as a hole punched in the hero rather than as a raised strip. It
+            // is now a real tonal step *above* the stage: the container tone at a wash, which is the
+            // same "one lift" rule the cards use.
+            .background(colors.surfaceContainerHigh.copy(alpha = MarbleVeil.QUIET))
             .clickable(role = Role.Button, onClick = onClick)
             .testTag("home-hero-route")
-            .padding(start = MarbleSpace.INNER.dp, end = MarbleSpace.INNER.dp, top = MarbleSpace.INNER.dp, bottom = MarbleSpace.INNER.dp),
+            .padding(
+                start = MarbleSpace.MD.dp,
+                end = MarbleSpace.MD.dp,
+                top = MarbleSpace.MD.dp,
+                bottom = MarbleSpace.MD.dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)
     ) {
@@ -615,10 +642,10 @@ private fun HeroLogsCapsule(
     }
     Row(
         modifier = Modifier
-            .heightIn(min = 38.dp)
+            .heightIn(min = 40.dp)
             .clip(RoundedCornerShape(percent = 50))
-            .background(colors.surface.copy(alpha = MarbleVeil.GHOST))
-            .background(onStage.copy(alpha = MarbleWash.SOFT))
+            // The same lift as the route strip, in the capsule's grammar (see above).
+            .background(colors.surfaceContainerHigh.copy(alpha = MarbleVeil.QUIET))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag("home-hero-logs")

@@ -26,8 +26,58 @@ object ServersDeck {
     /** The ping column is reserved before any result arrives, so a result never moves the row. */
     const val PING_COLUMN_WIDTH_DP: Int = 88
 
+    /**
+     * MARBLE_SERVERS_SELECTOR_V282 — the reading capsule's inner width, inside the reserved column.
+     *
+     * The capsule used to be as wide as its own text, so a measured row, a timed-out row and an
+     * unmeasured row ended their numbers at three different x positions inside one column. A fixed
+     * width plus an end-aligned cell is what makes a list of pings read as a column.
+     */
+    const val PING_CAPSULE_WIDTH_DP: Int = 76
+
     /** Material's minimum touch target. The overflow action uses exactly this square. */
     const val ACTION_TARGET_DP: Int = 48
+
+    /** The height a section header needs before its two stacked targets are drawn in it. */
+    const val GROUP_HEADER_MIN_HEIGHT_DP: Int = 66
+
+    /** The height a source card needs before its two stacked targets are drawn in it. */
+    const val LIBRARY_CARD_MIN_HEIGHT_DP: Int = 76
+
+    /**
+     * MARBLE_SERVERS_SELECTOR_V282 — how tall a section header really has to be.
+     *
+     * The header's reserved column carries one verb (the overflow) or two (the overflow and "measure
+     * this subscription"). A 48dp target beside a plan strip is *taller* than the 66dp the header was
+     * designed at, so a header with two verbs has to grow to hold them: 48 + 48 + the 4dp between them.
+     * The alternative — two targets sharing one 48dp cell — is what the column did before its `Box`
+     * became a `Column`, and it made the newest verb untappable. Written here, in the model, so the
+     * contract is one number the test can assert without inflating anything.
+     */
+    fun groupHeaderHeightDp(actionCount: Int): Int = stackedActionsHeightDp(
+        minimumDp = GROUP_HEADER_MIN_HEIGHT_DP,
+        actionCount = actionCount
+    )
+
+    /**
+     * MARBLE_SERVERS_SELECTOR_V282 — the same question for a source card.
+     *
+     * A card with no subscription carries one verb (measure it); a card for a subscription carries two
+     * (measure it, manage it). It was designed at 76dp, which holds one 48dp target and not two, so the
+     * card asks the model the same way the header does instead of silently growing when the second verb
+     * arrives — a card that grows by accident is a card whose padding and plan strip were designed for
+     * a height it no longer has.
+     */
+    fun libraryCardHeightDp(actionCount: Int): Int = stackedActionsHeightDp(
+        minimumDp = LIBRARY_CARD_MIN_HEIGHT_DP,
+        actionCount = actionCount
+    )
+
+    /** `n` targets of [ACTION_TARGET_DP] stacked with the 4dp the column's arrangement uses. */
+    private fun stackedActionsHeightDp(minimumDp: Int, actionCount: Int): Int {
+        val verbs = actionCount.coerceAtLeast(1)
+        return maxOf(minimumDp, ACTION_TARGET_DP * verbs + (verbs - 1) * 4)
+    }
 
     /** Green under this line. */
     const val FAST_LINE_MS: Double = 150.0

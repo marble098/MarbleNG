@@ -38,7 +38,6 @@ import com.marbleng.app.model.SplitTunnelMode
 import com.marbleng.app.model.parseFragmentStrategy
 import com.marbleng.app.model.parseGeoPrecision
 import com.marbleng.app.ui.theme.MarbleSpace
-import com.marbleng.app.ui.theme.MarbleVeil
 import com.marbleng.app.ui.theme.success
 import com.marbleng.app.ui.theme.warning
 import androidx.compose.material3.ColorScheme
@@ -134,7 +133,12 @@ fun SettingsRoutingPage(
         item(key = "routing-policy") {
             Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)) {
                 MarbleSectionHeader(title = trx("Where your traffic goes"))
-                MarbleCard(borderColor = colors.success.copy(alpha = MarbleVeil.GHOST)) {
+                // MARBLE_POLISH_V282 — this was the product's only *outlined* card: a 1dp success
+                // hairline nothing else on any screen wears, on the page whose job is choosing
+                // between transports. The decision the tint was making — "this policy is the live
+                // one" — is already made, louder, by the selected row's own mark; the outline only
+                // made one card look like a different component. The card is the kit's card now.
+                MarbleCard {
                     RoutingOverview.Policy.entries.forEachIndexed { index, candidate ->
                         if (index > 0) MarbleDivider()
                         MarbleChoiceRow(

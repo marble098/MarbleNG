@@ -265,12 +265,16 @@ private fun SettingsUmbrellaTopicBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
             ) {
+                // MARBLE_POLISH_V282 — the mark is 16dp and the row is 44dp, but the *mark* was the
+                // thing that carried the gesture; the row handles the tap, so the mark is decoration
+                // with the row's own hit area, and the unchosen dot is no longer a ghost (one rung
+                // up: it is a state, not a watermark).
                 Box(
                     modifier = Modifier
                         .size(if (selected) 16.dp else 10.dp)
                         .clip(marbleExpressiveShape(motif))
                         .background(
-                            if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = MarbleVeil.GHOST)
+                            if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = MarbleVeil.QUIET)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
