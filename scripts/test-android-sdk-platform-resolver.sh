@@ -7,14 +7,38 @@ FIXTURE="$ROOT/scripts/fixtures/android-sdk-platforms-37-minor.txt"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
+# MARBLE_SDK_PLATFORM_MINOR_V282 — with no floor the historic V270 order holds
+# (`.0` first), so an installer that is not told a minor still behaves the way it
+# always did.
 selected="$(python3 "$RESOLVER" 37 < "$FIXTURE" 2> "$TMP/resolve.log")"
 [[ "$selected" == "platforms;android-37.0" ]] || {
     cat "$TMP/resolve.log" >&2
     echo "[FAIL] expected android-37.0 first, got '$selected'" >&2
     exit 1
 }
-grep -q "stable candidates: platforms;android-37.0, platforms;android-37.1" "$TMP/resolve.log"
+grep -q "stable candidates: platforms;android-37.0, platforms;android-37.2, platforms;android-37.1" "$TMP/resolve.log"
 echo "[PASS] android-37.0 resolves without legacy android-37; beta/ext packages are ignored"
+
+# …and with the app's floor it is the highest stable minor at or above it, which
+# is the one androidx's aar metadata accepts. This is the failure V282 fixed:
+# `android-37.0` satisfied the old AGP but not Compose 1.14's floor.
+selected="$(python3 "$RESOLVER" 37 2 < "$FIXTURE" 2> "$TMP/resolve.log")"
+[[ "$selected" == "platforms;android-37.2" ]] || {
+    cat "$TMP/resolve.log" >&2
+    echo "[FAIL] expected android-37.2 for a floor of 2, got '$selected'" >&2
+    exit 1
+}
+grep -q "at or above minor 2 to platforms;android-37.2" "$TMP/resolve.log"
+echo "[PASS] the declared minor floor selects 37.2, and the stable package beats 37.2-beta3"
+
+# A floor nobody publishes is a refusal, not a silent 37.0: compiling below the
+# floor is exactly the build that checkDebugAarMetadata fails.
+if python3 "$RESOLVER" 37 5 < "$FIXTURE" > /dev/null 2> "$TMP/floor.log"; then
+    echo "[FAIL] a floor of 5 should not resolve when only 37.2 is published" >&2
+    exit 1
+fi
+grep -q "No stable Android SDK platform package found for compileSdk 37 at or above minor 5" "$TMP/floor.log"
+echo "[PASS] a floor no published platform meets fails with the floor named"
 
 cat > "$TMP/minors.txt" <<'EOF'
 Available Packages:

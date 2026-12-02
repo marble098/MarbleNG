@@ -6677,17 +6677,48 @@ check(
 check(
     "V271 the offline fixtures prove the layout, the landing minor and the refusals",
     "sdkmanager" in v271_fixture
-    and "platforms/android-37.0" in v271_fixture
+    # MARBLE_SDK_PLATFORM_MINOR_V282 — the layout proven here moved from
+    # platforms/android-37.0 to the directory the app's floor resolves to, and the
+    # fixture now writes the decimal API level the directory name implies (37.0,
+    # 37.2, 37.3) instead of hard-coding `.0` for every one of them.
+    and "platforms/android-37.2" in v271_fixture
     and "the bug is back" in v271_fixture
     and 'fail "stdout carried something that is not an assignment' in v271_fixture
     and "other-minor" in v271_fixture
     and "misplaced" in v271_fixture
     # The fixtures write the file the way Google publishes it, decimal and all.
-    and "AndroidVersion.ApiLevel=%s.0" in v271_fixture
+    and "AndroidVersion.ApiLevel=%s" in v271_fixture
     and "scripts/test-android-sdk-install.sh" in files["verify"]
     and "Android SDK install fixtures" in files["verify"]
     and "--self-test" in v271_installer,
 )
+check(
+    "V282 the compileSdk minor is a pin, read by the app and by the SDK installer",
+    # The failure this closes: androidx moved its floor to 37.2 while the build's
+    # `compileSdk = 37` let the installer prefer android-37.0, and the newer AGP
+    # compares the minor. The floor is now declared once, in the Gradle file, and
+    # read by the installer with the same reader as the other two pins.
+    "val compileSdkMinorPin = 2" in files["gradle"]
+    and "compileSdkMinor = resolvedCompileSdkMinor" in files["gradle"]
+    and "val resolvedCompileSdkMinor = compileSdkPlatform?.second ?: compileSdkMinorPin"
+    in files["gradle"]
+    and "compileSdkMinorPin" in files["androidSdk"]
+    and 'python3 "$RESOLVER" "$COMPILE_SDK" ${COMPILE_SDK_MINOR:+"$COMPILE_SDK_MINOR"}' \
+    in files["androidSdk"]
+    # The resolver takes the floor, refuses a catalog that cannot meet it, and
+    # keeps the historic order when no floor is declared.
+    and "minimum_minor" in v270_resolver
+    and "at or above minor" in v270_resolver
+    # The fixtures prove both halves, including that the pin is really read.
+    and "platforms;android-37.2" in v270_fixture
+    and "the declared minor floor selects 37.2" in v270_fixture
+    and "compileSdkMinorPin" in v271_fixture
+    and "these fixtures describe a 37.2 floor" in v271_fixture
+    and "platforms;android-37.2 " in read(
+        "scripts/fixtures/android-sdk-platforms-37-minor.txt"
+    ),
+)
+
 check(
     "V271 the chapter and the README record the resolution",
     "MARBLE_ANDROID_PLATFORM_DIRECTORY_V271" in v271_doc

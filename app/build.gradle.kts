@@ -127,20 +127,41 @@ if (signingConfigured) {
 }
 
 // The release SDK resolver passes the concrete installed package name (for
-// example android-37.0). AGP consumes the API level; keeping it derived from
-// that selected package prevents Gradle from drifting from the installed SDK.
+// example android-37.2). AGP consumes both numbers, and since 9.6.0-alpha07 it
+// compares the *minor* too — so both are derived from the same selected package
+// and neither can drift from the SDK that was installed.
+//
+// MARBLE_SDK_PLATFORM_MINOR_V282 — why the minor is a pin. The toolchain
+// autopilot moved Compose to 1.14.0-alpha01 (2026-11-20) and AGP to
+// 9.6.0-alpha07 (2026-11-27); neither run compiled the app for real, because the
+// only Gradle task that workflow runs is `:app:compileDebugKotlin`, and
+// `checkDebugAarMetadata` is not part of it. The first ordinary build after that
+// failed with "requires ... version 37.2 or later ... currently compiled against
+// android-37.0", because the older AGP compared the integer level (37) and was
+// satisfied by the 37.0 platform the installer preferred.
+//
+// The floor is stated once, here, and scripts/install-android-sdk.sh reads it
+// with the same one-line reader it uses for the other two pins.
 val compileSdkApi = 37
-val resolvedCompileSdk =
+val compileSdkMinorPin = 2
+val compileSdkPlatform =
     System.getenv("ANDROID_PLATFORM")?.let { platform ->
-        val match = Regex("^android-(\\d+)(?:\\.\\d+)?$").matchEntire(platform)
+        val match = Regex("^android-(\\d+)(?:\\.(\\d+))?$").matchEntire(platform)
             ?: error("ANDROID_PLATFORM must be a stable android-<api>[.<minor>] package, got '$platform'")
-        match.groupValues[1].toInt()
-    } ?: compileSdkApi
+        match.groupValues[1].toInt() to match.groupValues[2].toIntOrNull()
+    }
+val resolvedCompileSdk = compileSdkPlatform?.first ?: compileSdkApi
+
+// agp9's DSL: `compileSdk = 37` with `compileSdkMinor = 2` is platform 37.2.
+// The minor is a *minimum* — a runner that installs 37.3 satisfies it too, and
+// the installer never exports a directory below this floor.
+val resolvedCompileSdkMinor = compileSdkPlatform?.second ?: compileSdkMinorPin
 
 android {
     namespace = "com.marbleng.app"
 
     compileSdk = resolvedCompileSdk
+    compileSdkMinor = resolvedCompileSdkMinor
 
     ndkVersion = "28.2.13676358"
 

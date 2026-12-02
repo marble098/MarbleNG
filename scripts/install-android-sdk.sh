@@ -59,6 +59,23 @@ set -euo pipefail
 #
 #   --self-test  prove the locator against synthetic SDK trees, in place.
 #
+# MARBLE_SDK_PLATFORM_MINOR_V282 - the compileSdk floor is two numbers now.
+#
+# The first pull request to compile the app after the toolchain autopilot moved
+# AGP to 9.6.0-alpha07 (2026-11-27) failed in `:app:checkDebugAarMetadata`:
+#
+#   Dependency 'androidx.compose.foundation:foundation-android:1.14.0-alpha01'
+#   requires ... version 37.2 or later of the Android APIs.
+#   :app is currently compiled against android-37.0.
+#
+# The old AGP compared the integer API level only, so `compileSdk = 37` was
+# satisfied by any 37.x platform and the installer's "prefer .0" rule kept
+# picking the *oldest* one. The new AGP compares the minor too, and androidx
+# publishes a floor of its own. So the floor is declared where the pins live -
+# `compileSdkApi = 37` and `compileSdkMinor = 2` in app/build.gradle.kts - the
+# catalog resolver refuses a minor below it (V282), and the located directory is
+# exported back to Gradle so the two cannot disagree.
+#
 # Environment:
 #
 #   ANDROID_SDK_ROOT / ANDROID_HOME   the SDK root              (required)
@@ -305,6 +322,10 @@ read_pins() {
         sed -n 's/^[[:space:]]*val[[:space:]]*compileSdkApi[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
             "$GRADLE_FILE" | tail -n 1
     )"
+    COMPILE_SDK_MINOR="$(
+        sed -n 's/^[[:space:]]*val[[:space:]]*compileSdkMinorPin[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+            "$GRADLE_FILE" | tail -n 1
+    )"
     PINNED_NDK="$(
         sed -n 's/^[[:space:]]*ndkVersion[[:space:]]*=[[:space:]]*"\([0-9][0-9.]*\)".*/\1/p' \
             "$GRADLE_FILE" | tail -n 1
@@ -312,6 +333,8 @@ read_pins() {
 
     [[ "$COMPILE_SDK" =~ ^[0-9]+$ ]] ||
         die "Could not read compileSdk from $GRADLE_FILE"
+    [[ -z "$COMPILE_SDK_MINOR" || "$COMPILE_SDK_MINOR" =~ ^[0-9]+$ ]] ||
+        die "Could not read compileSdkMinor from $GRADLE_FILE"
     [[ "$PINNED_NDK" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
         die "Could not read ndkVersion from $GRADLE_FILE"
 }
@@ -343,7 +366,7 @@ exec_install() {
     platforms="$sdk/platforms"
 
     read_pins
-    ok "Reading pins from $GRADLE_FILE: compileSdk $COMPILE_SDK, NDK $PINNED_NDK"
+    ok "Reading pins from $GRADLE_FILE: compileSdk ${COMPILE_SDK}${COMPILE_SDK_MINOR:+.$COMPILE_SDK_MINOR}, NDK $PINNED_NDK"
 
     sdk_list_file="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-sdk-list.txt"
     resolver_log="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/android-platform-resolver.log"
@@ -359,7 +382,8 @@ exec_install() {
             warn "SDK Manager could not list packages (attempt ${attempt}/3):"
             cat "$sdk_list_file" >&2
         elif platform_package="$(
-            python3 "$RESOLVER" "$COMPILE_SDK" < "$sdk_list_file" 2> "$resolver_log"
+            python3 "$RESOLVER" "$COMPILE_SDK" ${COMPILE_SDK_MINOR:+"$COMPILE_SDK_MINOR"} \
+                < "$sdk_list_file" 2> "$resolver_log"
         )"; then
             local -a packages=( "$BUILD_TOOLS" "ndk;${PINNED_NDK}" "$platform_package" )
 
@@ -438,7 +462,7 @@ locate_only() {
 
     platform_dir="$(locate_platform "$COMPILE_SDK" "$package")" || {
         report_platform_directories "$(sdk_root)/platforms"
-        die "No usable Android platform for compileSdk $COMPILE_SDK."
+        die "No usable Android platform for compileSdk ${COMPILE_SDK}${COMPILE_SDK_MINOR:+.$COMPILE_SDK_MINOR}."
     }
 
     printf 'ANDROID_PLATFORM=%q\n' "$(basename -- "$platform_dir")"
