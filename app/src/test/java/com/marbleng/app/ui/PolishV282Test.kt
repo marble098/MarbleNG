@@ -276,7 +276,10 @@ class PolishV282Test {
             drawn > capsule
         )
         // …and the 40dp capsule exists only where the 48dp column beside it is also drawn.
-        assertTrue("the action column left the row", "MarbleActionColumn(" in text)
+        // The column is called with a trailing lambda and no parentheses here, so the pin is the
+        // bare name; an earlier version of this line looked for `MarbleActionColumn(` and failed on
+        // a file that plainly contains the column.
+        assertTrue("the action column left the row", "MarbleActionColumn" in text)
     }
 
     // ── 4. the source selector: one card per source, one test per card, one manager ─────────────
