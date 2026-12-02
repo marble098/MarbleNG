@@ -265,7 +265,7 @@ class PolishV282Test {
         val source = listOf(
             "src/main/java/com/marbleng/app/ui/HomeScreen.kt",
             "app/src/main/java/com/marbleng/app/ui/HomeScreen.kt"
-        ).map(::java.io.File).firstOrNull { it.exists() }
+        ).map { path -> java.io.File(path) }.firstOrNull { file -> file.exists() }
             ?: error("HomeScreen.kt was not found from either working directory")
         val text = source.readText()
         val capsule = text.indexOf(".minimumInteractiveComponentSize()")
