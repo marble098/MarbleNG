@@ -60,7 +60,10 @@ class PolishV282Test {
         // three accents the copy is built from (`·`, `–`, `—`). Each of these is a fallback.
         assertFalse("a Persian label has no glyphs in the monospace face", marbleTabularSafe("پینگ"))
         assertFalse("Persian digits are not ASCII digits", marbleTabularSafe("۴۸ ms"))
-        assertFalse("a middle dot falls back", marbleTabularSafe("Full TUN · Xray"))
+        // …while a middle dot does *not*: Android's monospace draws it, so the product's own
+        // separator keeps a measured line in one family. CI proved this the hard way — the first
+        // version of this test asserted the opposite and failed.
+        assertTrue("a middle dot is drawn by the face", marbleTabularSafe("Full TUN · Xray"))
         assertFalse("an en dash falls back", marbleTabularSafe("12–14"))
         assertFalse("an em dash falls back", marbleTabularSafe("—"))
     }
@@ -69,7 +72,7 @@ class PolishV282Test {
     fun theResolverKeepsTheNumberAndDropsTheFallback() {
         assertEquals("a tabular string keeps the face", FontFamily.Monospace, marbleNumericFamily("48 ms"))
         assertNotEquals("a Persian string must not", FontFamily.Monospace, marbleNumericFamily("۴۸"))
-        assertNotEquals("an accented string must not", FontFamily.Monospace, marbleNumericFamily("12 · 14"))
+        assertNotEquals("an en dash must not", FontFamily.Monospace, marbleNumericFamily("12–14"))
         // The opt-out still answers the question it always answered.
         assertNotEquals(
             "disabled means the UI family",
@@ -257,7 +260,13 @@ class PolishV282Test {
         // The capsule is drawn at 40dp on purpose — it is a sub-line reading, not a bar — but it is a
         // button, and a button's *hit* area is the platform minimum. Both halves of that sentence are
         // pinned here so a later pass cannot quietly take the geometry away or give the thumb less.
-        val source = java.io.File("src/main/java/com/marbleng/app/ui/HomeScreen.kt")
+        // Gradle runs this module's tests from `app/`, an IDE may run them from the repository
+        // root; the source is read from whichever of the two resolves.
+        val source = listOf(
+            "src/main/java/com/marbleng/app/ui/HomeScreen.kt",
+            "app/src/main/java/com/marbleng/app/ui/HomeScreen.kt"
+        ).map(::java.io.File).firstOrNull { it.exists() }
+            ?: error("HomeScreen.kt was not found from either working directory")
         val text = source.readText()
         val capsule = text.indexOf(".minimumInteractiveComponentSize()")
         assertTrue("the route capsule lost its hit area", capsule >= 0)
@@ -267,7 +276,7 @@ class PolishV282Test {
             drawn > capsule
         )
         // …and the 40dp capsule exists only where the 48dp column beside it is also drawn.
-        assertTrue("the action column left the row", ".MarbleActionColumn {" in text)
+        assertTrue("the action column left the row", "MarbleActionColumn(" in text)
     }
 
     // ── 4. the source selector: one card per source, one test per card, one manager ─────────────

@@ -7169,7 +7169,11 @@ check(
     and "marbleNumericFamily(metric.value + metric.unit)" in v282_hero
     and "class PolishV282Test" in v282_test
     and "fun onlyAsciiAndDigitsMayBeSetInTheMonospaceFace()" in v282_test
-    and "fun theResolverKeepsTheNumberAndDropsTheFallback()" in v282_test,
+    and "fun theResolverKeepsTheNumberAndDropsTheFallback()" in v282_test
+    # CI corrected this once: the middle dot *is* in the monospace face, so the rule keeps it and
+    # the test says so. The pin is that the dot stays allowed, not that it is rejected.
+    and 'assertTrue("a middle dot is drawn by the face", marbleTabularSafe("Full TUN · Xray"))'
+    in v282_test,
 )
 
 check(

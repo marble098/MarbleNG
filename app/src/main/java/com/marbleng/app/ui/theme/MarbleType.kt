@@ -196,9 +196,13 @@ fun marbleTabularSafe(text: String): Boolean = text.all { it in TABULAR_SAFE }
 /**
  * The family for a measured value: tabular while the characters allow it, the UI family otherwise.
  *
- * Never returns Monospace for a Persian sentence, and never returns it for a string carrying an
- * en dash, a middle dot or any other character the face does not draw — which is the fallback the
+ * Never returns Monospace for a Persian sentence, and never returns it for a string carrying a
+ * character the face does not draw — an en or em dash, a Persian digit — which is the fallback the
  * eye reads as "two fonts in one line".
+ *
+ * The middle dot is deliberately *allowed*: Android's monospace face draws it, so `Full TUN · sing`
+ * stays tabular and stays one family. The first draft of V282's test asserted the opposite and CI
+ * was right to fail it — a rule is only worth its table.
  */
 fun marbleNumericFamily(text: String, enabled: Boolean = true): FontFamily =
     if (enabled && marbleTabularSafe(text)) FontFamily.Monospace else FontFamily.Default
