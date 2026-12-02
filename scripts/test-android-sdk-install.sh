@@ -16,10 +16,12 @@ set -euo pipefail
 # sdkmanager that installs exactly like the real one, with no network and no
 # hosted runner:
 #
-#   1. the real layout (platforms/android-37.0) is found, and the values the
-#      workflow evals name that directory — not "$SDK/android-37.0";
-#   2. an install that lands at a stable minor other than the resolved package
-#      (android-37.2) is still a usable compileSdk 37 platform;
+#   1. the real layout (platforms/android-37.2, the app's declared floor) is
+#      found, and the values the workflow evals name that directory — not
+#      "$SDK/android-37.2";
+#   2. an install that lands at a stable minor above the floor (android-37.3) —
+#      a runner that already has it — is still a usable compileSdk 37 platform,
+#      because V282 made the minor a floor rather than an exact match;
 #   3. a directory with the right name but no android.jar, or one declaring
 #      another API level, or one in an inconsistent location (android-37.0-2),
 #      fails with the directories named instead of shipping a broken Gradle;
@@ -102,13 +104,16 @@ echo "[==========          ] 50% Unzipping..." >&2
 
 make_platform() {
     local name="$1"
+    # MARBLE_SDK_PLATFORM_MINOR_V282 — the declared level comes from the directory
+    # name (`android-37.2` declares 37.2, `android-37` declares 37), which is how
+    # Google publishes it. It used to be `$api.0` for every directory, so the
+    # fixture could not describe a 37.2 install and the installer's floor was
+    # never exercised: v282 turns the fake into the file the catalog really ships.
+    local declared="${name#android-}"
 
     mkdir -p "$sdk/platforms/$name"
     printf 'dex\n' > "$sdk/platforms/$name/android.jar"
-    # The real file: a decimal API level, exactly as Google publishes it for
-    # platforms;android-37.0 (the integer-only model of this file is what let
-    # the source.properties bug through the first V271 fixture run).
-    printf 'Pkg.UserSrc=false\nPkg.Revision=1\nAndroidVersion.ApiLevel=%s.0\n' "$api" \
+    printf 'Pkg.UserSrc=false\nPkg.Revision=1\nAndroidVersion.ApiLevel=%s\n' "$declared" \
         > "$sdk/platforms/$name/source.properties"
 }
 
@@ -116,9 +121,15 @@ for package in "$@"; do
     case "$package" in
         platforms\;*)
             case "$mode" in
-                good) make_platform "android-$api.0" ;;
+                # v282: a real sdkmanager installs the package it was asked for, and
+                # that is now the floor's package rather than always `.0`.
+                good) make_platform "${package#platforms;}" ;;
                 # The resolved package directory is not what lands on disk.
-                other-minor) make_platform "android-$api.2" ;;
+                # v282: the runner already had a *higher* stable minor than the
+                # catalog's preferred package. That is a legitimate Android platform
+                # for this compileSdk, and since the minor is a floor rather than an
+                # exact match it is the one the locator keeps.
+                other-minor) make_platform "android-$api.3" ;;
                 # The right name, no android.jar.
                 no-jar)
                     mkdir -p "$sdk/platforms/android-$api.0"
@@ -166,8 +177,14 @@ COMPILE_SDK="$(
     sed -n 's/^[[:space:]]*val[[:space:]]*compileSdkApi[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
         "$GRADLE_FILE" | tail -n 1
 )"
+COMPILE_SDK_MINOR="$(
+    sed -n 's/^[[:space:]]*val[[:space:]]*compileSdkMinorPin[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+        "$GRADLE_FILE" | tail -n 1
+)"
 [[ "$COMPILE_SDK" == "37" ]] ||
     fail "these fixtures describe API 37; app/build.gradle.kts now pins $COMPILE_SDK"
+[[ "$COMPILE_SDK_MINOR" == "2" ]] ||
+    fail "these fixtures describe a 37.2 floor; app/build.gradle.kts pins '${COMPILE_SDK_MINOR:-<none>}'"
 
 # run_exec <sdk-root> <mode>: the installer's stdout, evaled into the caller.
 run_exec() {
@@ -197,9 +214,13 @@ done <<< "$assignments"
 
 eval "$assignments"
 
-[[ "$ANDROID_PLATFORM" == "android-37.0" ]] ||
+# MARBLE_SDK_PLATFORM_MINOR_V282 — the floor in app/build.gradle.kts is what
+# selects this directory: the fixture's catalog publishes 37.0, 37.1 and 37.2, and
+# the pin says 37.2, so a green run here is also proof the installer read the
+# pin (a renamed val would fall back to "no floor" and pick 37.0).
+[[ "$ANDROID_PLATFORM" == "android-37.2" ]] ||
     fail "expected ANDROID_PLATFORM=android-37.0, got '$ANDROID_PLATFORM'"
-[[ "$ANDROID_SDK_PLATFORM" == "$SDK/platforms/android-37.0" ]] ||
+[[ "$ANDROID_SDK_PLATFORM" == "$SDK/platforms/android-37.2" ]] ||
     fail "expected the platform under platforms/, got '$ANDROID_SDK_PLATFORM'"
 [[ -s "$ANDROID_SDK_PLATFORM/android.jar" ]] ||
     fail "the reported platform directory has no android.jar"
@@ -209,32 +230,36 @@ eval "$assignments"
     fail "ANDROID_NDK_ROOT does not hold the installed NDK"
 [[ "$ANDROID_NDK_LATEST_HOME" == "$ANDROID_NDK_ROOT" ]] ||
     fail "ANDROID_NDK_LATEST_HOME must follow the Gradle pin"
-[[ ! -e "$SDK/android-37.0" ]] ||
-    fail "the bug is back: something exists at \$SDK/android-37.0"
+[[ ! -e "$SDK/android-37.2" ]] ||
+    fail "the bug is back: something exists at \$SDK/android-37.2"
 
-grep -q "compileSdk $COMPILE_SDK platform: $SDK/platforms/android-37.0" "$TMP/exec.log" ||
+grep -q "compileSdk $COMPILE_SDK platform: $SDK/platforms/android-37.2" "$TMP/exec.log" ||
     fail "the installer did not report the platform directory it verified"
 
-pass "the installed platform is found at platforms/android-37.0 (#380's path bug is gone)"
+grep -q "compileSdk $COMPILE_SDK.$COMPILE_SDK_MINOR" "$TMP/exec.log" ||
+    fail "the installer did not name the compileSdk floor it read from the Gradle file"
+
+pass "the pinned 37.2 floor selects platforms/android-37.2 (#380's path bug stays gone)"
 
 # ==============================================================================
-# 2. A stable minor other than the resolved package is still a usable platform.
+# 2. A stable minor above the floor is still a usable platform (V282 made the
+#    minor a floor, not an exact match, precisely so this case works).
 # ==============================================================================
 
 SDK="$TMP/sdk-other-minor"
 assignments="$(run_exec "$SDK" other-minor)" || {
     cat "$TMP/exec.log" >&2
-    fail "an install that landed at android-37.2 should be usable"
+    fail "an install that landed at android-37.3 should be usable"
 }
 
 eval "$assignments"
 
-[[ "$ANDROID_PLATFORM" == "android-37.2" ]] ||
-    fail "expected ANDROID_PLATFORM=android-37.2, got '$ANDROID_PLATFORM'"
+[[ "$ANDROID_PLATFORM" == "android-37.3" ]] ||
+    fail "expected ANDROID_PLATFORM=android-37.3, got '$ANDROID_PLATFORM'"
 grep -q "is not the installed directory" "$TMP/exec.log" ||
     fail "the substitution from the resolved package to the installed one must be reported"
 
-pass "an install that lands at another stable minor is reported and used"
+pass "an install that lands above the floor is reported and used"
 
 # ==============================================================================
 # 3. A platform that only looks installed fails, with the directories named.

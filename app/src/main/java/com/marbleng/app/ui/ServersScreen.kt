@@ -3,12 +3,6 @@
 package com.marbleng.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -16,6 +10,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -71,20 +66,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import com.marbleng.app.AppRepository
 import com.marbleng.app.core.PendingServerRemoval
@@ -448,26 +442,29 @@ fun ServersScreen(
                             } else {
                                 MarbleExpressiveMotif.ARCH
                             },
+                            // MARBLE_POLISH_V282 — "a source is chosen" is drawn with the tone layer
+                            // now (`tertiaryContainer`/`onTertiaryContainer`), not with a raw
+                            // `secondaryContainer`: the raw token is the *light* scheme's value and the
+                            // dark themes never repainted it, so the badged state was a pale slab in
+                            // every dark theme. Same rule as the filter target below.
                             containerColor = if (sourceScoped) {
-                                colors.secondaryContainer
+                                colors.tertiaryContainer
                             } else {
                                 colors.surfaceContainerHigh
                             },
                             tint = if (sourceScoped) {
-                                colors.onSecondaryContainer
+                                colors.onTertiaryContainer
                             } else {
                                 colors.onSurfaceVariant
                             },
                             contentDescription = trx("Manage sources"),
                             onClick = { librarySheetOpen = true }
                         )
-                        // MARBLE_ONE_LANGUAGE_V281 — the header carried a second circular control
-                        // that started a library sweep and turned into "stop" while one ran, next to
-                        // the Auto-Select target beside the search field that does the same sweep and
-                        // then connects to the winner. Two tools, one job, one state drawn twice.
-                        // Auto-Select keeps the page; the sweep that only measures moved into Sort &
-                        // Filter, beside the flag scan it resembles. `testSource` still runs, on the
-                        // same source scope, one tap deeper.
+                        // V281 deleted the header's second sweep control; V282 keeps that decision
+                        // and finishes it: the sweep now has one labelled home of its own
+                        // (`servers-test-strip`) instead of hiding inside Sort & Filter, and the
+                        // header carries only the two things it is the only home for — the sources
+                        // sheet and the add pill.
                         AddServerPill(onClick = onOpenAddSheet)
                     }
                 }
@@ -487,7 +484,10 @@ fun ServersScreen(
                     }
                 }
 
-                item(key = "servers-search") {
+                // MARBLE_SERVERS_SELECTOR_V282 — one search line and one filter target, and each of
+                // them is now exactly one thing: the field takes the rest of the width, and the
+                // filter is badged only when something is actually narrowing the list.
+                item(key = "servers-toolbar") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -501,21 +501,15 @@ fun ServersScreen(
                             placeholder = strings.searchServersHint,
                             modifier = Modifier.weight(1f)
                         )
-                        // MARBLE_SERVERS_DECLUTTER_V256 — one circular Auto-Select, in the slot
-                        // that used to be a text button. It is the page's *measurement*: rank the
-                        // visible library and connect to the route that wins (or stop the sweep
-                        // while one is running), in 48dp, beside the filter it belongs with.
-                        ServerAutoSelectButton(
-                            probing = repo.probeActive || repo.probeCancelling,
-                            enabled = !repo.busy,
-                            onClick = {
-                                if (repo.probeActive || repo.probeCancelling) {
-                                    repo.cancelProbes()
-                                } else {
-                                    repo.smart { best -> onConnect(best) }
-                                }
-                            }
-                        )
+                        // MARBLE_SERVERS_SELECTOR_V282 — the toolbar is search plus *one* verb.
+                        //
+                        // V244/V256 put search, a mystery polygon (Auto-Select) and a filter icon on
+                        // this line and nothing else, so the only way to measure a library without
+                        // connecting was two taps inside Sort & Filter. V282's first draft fixed it
+                        // by adding a third control and squeezing the search field to 96dp on a
+                        // 360dp phone — replacing one cramped row with another. The sweep is a
+                        // *labelled* pill now, and it lives where the list starts speaking in
+                        // measurements instead of in the header: see `servers-test-strip` below.
                         val filtersActive = filterChips.isNotEmpty()
                         MarbleIconButton(
                             glyph = MarbleGlyph.FILTER,
@@ -525,12 +519,12 @@ fun ServersScreen(
                                 MarbleExpressiveMotif.PENTAGON
                             },
                             containerColor = if (filtersActive) {
-                                colors.secondaryContainer
+                                colors.tertiaryContainer
                             } else {
                                 colors.surfaceContainerHigh
                             },
                             tint = if (filtersActive) {
-                                colors.onSecondaryContainer
+                                colors.onTertiaryContainer
                             } else {
                                 colors.onSurfaceVariant
                             },
@@ -538,6 +532,32 @@ fun ServersScreen(
                             onClick = { filterSheetOpen = true }
                         )
                     }
+                }
+
+                // The page's own verb, on its own line, in the width it needs: a 48dp pill that says
+                // **Test all**, counts `12/79` while it runs, and turns into **Stop** under the thumb.
+                // Its hold is Auto-Select. Nothing else on the page measures without connecting.
+                item(key = "servers-test-strip") {
+                    ServersTestPill(
+                        probing = repo.probeActive || repo.probeCancelling,
+                        done = repo.probeDone,
+                        total = repo.probeTotal,
+                        enabled = allProfiles.isNotEmpty(),
+                        onClick = {
+                            if (repo.probeActive || repo.probeCancelling) {
+                                repo.cancelProbes()
+                            } else {
+                                repo.testSource(repo.librarySourceFilter)
+                            }
+                        },
+                        onAutoSelect = {
+                            if (repo.probeActive || repo.probeCancelling) {
+                                repo.cancelProbes()
+                            } else {
+                                repo.smart { best -> onConnect(best) }
+                            }
+                        }
+                    )
                 }
 
                 if (ServersDeck.showsFilterStrip(filterChips.size)) {
@@ -700,6 +720,13 @@ fun ServersScreen(
                                     collapsed = isCollapsed,
                                     busy = repo.busy,
                                     probeActive = repo.probeActive,
+                                    // The header's test target may only show progress while this
+                                    // group is the one being measured, so it is told *which* name
+                                    // the sweep is on. A name is unique inside the library, and it
+                                    // is the only per-row identity the probe publishes.
+                                    sweeping = repo.probeActive && bucket.profiles.any { profile ->
+                                        profile.name.equals(repo.probeCurrentName, ignoreCase = true)
+                                    },
                                     menuOpen = openGroupMenu == bucket.id,
                                     onMenuOpenChange = { open ->
                                         openGroupMenu = if (open) bucket.id else ""
@@ -753,6 +780,9 @@ fun ServersScreen(
                                         if (!open) actionMenuId = ""
                                     },
                                     onMenuAction = { action -> runServerMenu(profile, action) },
+                                    onPing = {
+                                        runServerMenu(profile, ServerMenuAction.PING)
+                                    },
                                     onLongPress = {
                                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         selection = ServersSelection.toggle(selection, profile.id)
@@ -849,6 +879,19 @@ fun ServersScreen(
             onScanFlags = { repo.ensureServerLocations(force = true) },
             onAddSubscription = { name, url -> repo.addSubscription(name, url) },
             onAdd = {
+                librarySheetOpen = false
+                onOpenAddSheet()
+            },
+            // MARBLE_SERVERS_SELECTOR_V282 — the sheet's own verbs: measure the chosen source
+            // without connecting (the sheet stays open, so the reader watches the pings land) and
+            // add one server *into* the chosen source instead of into the manual bucket.
+            onPingSource = { sourceId -> repo.testSource(sourceId) },
+            sweepActive = repo.probeActive || repo.probeCancelling,
+            onAddServerToSource = { sourceId ->
+                // The intake sheet adds into whichever library is current, so the sheet hands the
+                // choice over before it closes and the new node lands in the source that was picked
+                // instead of in the manual bucket.
+                repo.selectLibrarySource(sourceId)
                 librarySheetOpen = false
                 onOpenAddSheet()
             },
@@ -1217,13 +1260,14 @@ private fun SelectionBar(
  * the section is a country, the name at title size, the count as a badge, freshness as a quiet
  * tail, and one 44dp overflow — inside a 48dp touch target, so folding a section is no longer a
  * precision gesture.
- */
-/**
- * MARBLE_SERVER_PLAN_CARDS_V260 — the group header is the only place a subscription's own plan
- * is read on the Servers page, and until now it said nothing about the plan: a reader looking at
- * the list of subs could not see how much of the quota was spent or when the sub stops, and had
- * to open the sources sheet to learn either fact. The header now draws both beside the node
- * count, so the list answers the two questions a paid subscription is judged by at a glance.
+ *
+ * MARBLE_SERVER_PLAN_CARDS_V260 — it is also the only place on this page where a subscription's own
+ * plan is read: the quota bar and the day the plan stops sit beside the node count, so a reader does
+ * not have to open the sources sheet to learn either.
+ *
+ * MARBLE_SERVERS_SELECTOR_V282 — and it is now the page's own test target: "measure this
+ * subscription" is a 48dp button in the reserved action column, not the second item of a menu, and
+ * the menu that remains keeps the verbs that are not measurement.
  */
 @Composable
 internal fun ServerGroupHeader(
@@ -1238,10 +1282,16 @@ internal fun ServerGroupHeader(
     onPing: () -> Unit,
     onEdit: (() -> Unit)?,
     /** The instant the plan plate measures its expiry against. */
-    nowMs: Long = System.currentTimeMillis()
+    nowMs: Long = System.currentTimeMillis(),
+    /**
+     * MARBLE_SERVERS_SELECTOR_V282 — true while *this* group is the one being measured.
+     *
+     * Defaulted so the layout tests can keep drawing the header they already draw; the page always
+     * passes it from `repo.probeCurrentName`, because a pulse that is not honest is decoration.
+     */
+    sweeping: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
-    val strings = Tr.now
     val sub = bucket.subscription
     val freshness = sub?.updatedAt?.takeIf { it > 0L }?.let { trx(relativeTimeLabel(it)) }
     val stateLabel = if (collapsed) trx("Collapsed") else trx("Expanded")
@@ -1258,7 +1308,10 @@ internal fun ServerGroupHeader(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("server-group-header-${bucket.id}")
-            .heightIn(min = 66.dp)
+            // MARBLE_SERVERS_SELECTOR_V282 — the header holds its actions in a real column now, so
+            // the height is the model's answer for how many verbs are in it: one on a plain group,
+            // two on a subscription that can be measured. `heightIn` may only grow past it.
+            .heightIn(min = ServersDeck.groupHeaderHeightDp(if (sub != null) 2 else 1).dp)
             .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
             .background(headerGround)
             .clickable(role = Role.Button, onClick = onToggleCollapse)
@@ -1344,6 +1397,33 @@ internal fun ServerGroupHeader(
             }
         }
         MarbleActionColumn(tag = "server-group-action-${bucket.id}") {
+            // MARBLE_SERVERS_SELECTOR_V282 — "test this subscription" is one tap on the header, not
+            // two through an overflow menu. The reported cost of the page was exactly this: the only
+            // way to measure a whole subscription sat behind a ⋯ the reader had to find, open, and
+            // read a menu in. The overflow keeps the destructive and the editorial verbs; the verb
+            // the page exists for is on the surface, in the column that is already reserved for it
+            // (so a long subscription name still cannot move it), and it turns into a wave ring —
+            // not a spinner, not a counter — while that source is being measured.
+            if (sweeping) {
+                Box(
+                    modifier = Modifier
+                        .size(MarbleSpec.HEADER_ACTION_SIZE_DP.dp)
+                        .testTag("server-group-testing-${bucket.id}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    MarbleWaveRing(size = 18.dp, color = colors.success)
+                }
+            } else {
+                MarbleIconButton(
+                    glyph = MarbleGlyph.GAUGE,
+                    containerColor = colors.successContainer,
+                    tint = colors.onSuccessContainer,
+                    enabled = !probeActive && bucket.profiles.isNotEmpty(),
+                    contentDescription = "${trx("Ping")}: ${bucket.title}",
+                    onClick = onPing,
+                    modifier = Modifier.testTag("server-group-test-${bucket.id}")
+                )
+            }
             Box {
                 MarbleIconButton(
                     glyph = MarbleGlyph.MORE,
@@ -1374,21 +1454,10 @@ internal fun ServerGroupHeader(
                             }
                         )
                     }
-                    DropdownMenuItem(
-                        text = { Text(strings.connectionPing, style = MaterialTheme.typography.bodyMedium) },
-                        enabled = !probeActive && bucket.profiles.isNotEmpty(),
-                        leadingIcon = {
-                            MarbleGlyphIcon(
-                                glyph = MarbleGlyph.GAUGE,
-                                color = colors.success,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        },
-                        onClick = {
-                            onMenuOpenChange(false)
-                            onPing()
-                        }
-                    )
+                    // MARBLE_SERVERS_SELECTOR_V282 — the menu used to carry the measurement too,
+                    // which is how the page ended up with one verb in two places (one of them
+                    // hidden). The visible target in the action column is the measurement; the menu
+                    // keeps the editorial and destructive verbs it is the only home for.
                     if (onEdit != null) {
                         DropdownMenuItem(
                             text = { Text(trx("Edit"), style = MaterialTheme.typography.bodyMedium) },
@@ -1451,16 +1520,23 @@ private fun AddServerPill(onClick: () -> Unit) {
 }
 
 /**
- * MARBLE_SERVERS_DECLUTTER_V256 — Expressive Auto-Select target in the search toolbar.
+ * MARBLE_SERVERS_SELECTOR_V282 — one labelled measurement control, with the second verb on a hold.
  *
- * Wears `MaterialShapes.Sunny` at rest and morphs into `SoftBurst` + `MarbleWaveRing` while
- * benchmarking the visible library so the reader sees live work in motion.
+ * The reported friction was not the *speed* of a sweep, it was that nothing on the page said "test
+ * these". A lone `Sunny` polygon beside a search field is a puzzle; a pill that reads **Test all**
+ * and counts `12/79` while it runs is an instruction. Long-press is Auto-Select — measure, then
+ * connect to the winner — which is the one behaviour the old circle had and the pill must keep, so
+ * the shape, the accent and the haptic are the Expressive ones and only the *word* is new.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun ServerAutoSelectButton(
+internal fun ServersTestPill(
     probing: Boolean,
+    done: Int,
+    total: Int,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onAutoSelect: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -1474,32 +1550,87 @@ private fun ServerAutoSelectButton(
         probing -> colors.onTertiaryContainer
         else -> colors.onPrimaryContainer
     }
-    val spoken = if (probing) trx("Stop measuring") else trx("Measure the library and connect to the fastest")
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(
-                marbleExpressiveShape(
-                    if (probing) MarbleExpressiveMotif.BURST else MarbleExpressiveMotif.SUNNY
+    val label = when {
+        probing -> faDigits("$done/$total")
+        else -> trx("Test all")
+    }
+    // MARBLE_ONE_LANGUAGE_V281 — the product has *one* name for the sweep, and the filter sheet
+    // already owns it. The pill therefore speaks its own visible word instead of coining a second
+    // phrase for the same action: a screen reader hears "Test all", exactly what the eye reads.
+    val spoken = if (probing) trx("Stop measuring") else label
+    // The hold's own promise, resolved in the composition: the menu item is a text lambda.
+    val autoSelectLabel = trx("Measure and connect to the fastest")
+    var menuOpen by remember { mutableStateOf(false) }
+    val shape = marbleSelectionMorphShape(
+        selected = probing,
+        rung = MarbleSelectionRung.CONTROL
+    )
+    Box {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(shape)
+                .background(container)
+                .combinedClickable(
+                    enabled = enabled,
+                    role = Role.Button,
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onClick()
+                    },
+                    onLongClick = {
+                        if (!probing && enabled) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            menuOpen = true
+                        }
+                    }
                 )
-            )
-            .background(container)
-            .clickable(enabled = enabled, role = Role.Button) {
-                haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                onClick()
+                .semantics { contentDescription = spoken }
+                .testTag("servers-test-all")
+                .padding(horizontal = MarbleSpace.MD.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
+        ) {
+            if (probing) {
+                MarbleWaveRing(size = 18.dp, color = ink)
+            } else {
+                MarbleGlyphIcon(
+                    glyph = MarbleGlyph.GAUGE,
+                    color = ink,
+                    weight = 1.2f,
+                    modifier = Modifier.size(18.dp)
+                )
             }
-            .semantics { contentDescription = spoken }
-            .testTag("servers-auto-select"),
-        contentAlignment = Alignment.Center
-    ) {
-        if (probing) {
-            MarbleWaveRing(size = 22.dp, color = ink)
-        } else {
-            MarbleGlyphIcon(
-                glyph = MarbleGlyph.SPARK,
+            Text(
+                text = label,
                 color = ink,
-                weight = 1.2f,
-                modifier = Modifier.size(20.dp)
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum"
+                ),
+                maxLines = 1
+            )
+        }
+        DropdownMenu(
+            expanded = menuOpen,
+            onDismissRequest = { menuOpen = false },
+            containerColor = colors.surfaceContainerHigh
+        ) {
+            DropdownMenuItem(
+                text = {
+                    Text(autoSelectLabel, style = MaterialTheme.typography.bodyMedium)
+                },
+                leadingIcon = {
+                    MarbleGlyphIcon(
+                        glyph = MarbleGlyph.SPARK,
+                        color = colors.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                },
+                onClick = {
+                    menuOpen = false
+                    onAutoSelect()
+                }
             )
         }
     }
@@ -1551,15 +1682,20 @@ private fun FlagCluster(
     ) {
         // MARBLE_SERVERS_ATLAS_V253 — the cluster fans out from the reading edge: in RTL the
         // flags used to stack left-to-right and spill past their own card.
-        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+        //
+        // MARBLE_POLISH_V282 — V253 fixed the *direction* of the fan and then multiplied it by −1 in
+        // RTL, which is the same bug in the other direction: `Modifier.offset` measures x toward the
+        // *end*, so a negative x in a right-to-left layout walks each flag back *past* the start
+        // edge of its own cluster — over the name, off the card. The fan is now direction-free:
+        // positive offset, and the layout direction does the mirroring once.
         codes.forEachIndexed { index, code ->
             CountryFlagCircle(
                 code = code,
                 size = size,
                 ring = ring,
-                modifier = Modifier.offset(
-                    x = overlap * index.toFloat() * if (isRtl) -1f else 1f
-                )
+                modifier = Modifier
+                    .zIndex((codes.size - index).toFloat())
+                    .offset(x = overlap * index.toFloat())
             )
         }
     }
@@ -1628,13 +1764,31 @@ private fun libraryCardSubtitle(card: ServersLibraryCard, nowMs: Long): String {
 }
 
 /**
- * MARBLE_SERVERS_ATLAS_V244 — the sources sheet.
+ * MARBLE_SERVERS_SELECTOR_V282 — the source selector, redesigned as one compact card.
  *
- * Choosing a library used to be: open the filter sheet, find a scrolling chip strip, tap, dismiss.
- * The sheet lists every library as a card with its node count, its plan and its flags, puts the
- * two library-wide actions (refresh every source, re-scan every flag) at the top, and gives each
- * subscription one pencil to edit it — the same actions the old "This group" section carried,
- * without the four-tap round trip.
+ * V244–V260 answered "which library am I looking at" three times: a horizontal rail (deleted), a
+ * sheet with three summary pills, two stacked action buttons, a scan banner and one card per source
+ * (each with a stripe, a flag cluster, a plan plate and its own overflow). Opening the sheet to
+ * switch from *all servers* to *one subscription* meant scrolling a page inside a sheet to find a
+ * row that then needed a second action to switch.
+ *
+ * The sheet is now a **selector**:
+ *
+ *  1. one header line — where the flags stand, and the two library-wide verbs (refresh, scan) as
+ *     icon targets, never as a row of buttons above the list;
+ *  2. **one choice strip**: every source as a pill wearing its count. One tap selects, a second tap
+ *     on the *selected* pill opens that subscription's manager. "All sources" first, because it is
+ *     where most visits start;
+ *  3. **one detail card** for the selection — its name, its measured flags, its plan (quota bar and
+ *     the day it stops) and the verbs that only make sense for *this* source: refresh it, ping it,
+ *     manage it, add a server into it. A source with no subscription (all / manual) simply draws
+ *     fewer rows instead of a different card;
+ *  4. the add row at the bottom: a new subscription, or one server.
+ *
+ * Everything the old sheet could do is still reachable — nothing is deleted, only de-duplicated —
+ * and the sheet's first screen is now the whole decision instead of the top third of it. The
+ * per-source card list is gone: a list of libraries inside a sheet that *is* the library picker was
+ * the same answer twice, and it is what made the sheet long.
  */
 @Composable
 internal fun ServersLibrarySheet(
@@ -1652,7 +1806,12 @@ internal fun ServersLibrarySheet(
     onDismiss: () -> Unit,
     refreshingSources: Set<String> = emptySet(),
     onRefreshSource: ((String) -> Unit)? = null,
-    onAddSubscription: ((String, String) -> Unit)? = null
+    onAddSubscription: ((String, String) -> Unit)? = null,
+    /** MARBLE_SERVERS_SELECTOR_V282 — measure the selection without connecting to it. */
+    onPingSource: ((String) -> Unit)? = null,
+    onAddServerToSource: ((String) -> Unit)? = null,
+    /** True while *a* sweep is in flight anywhere; the sheet pairs it with what it started itself. */
+    sweepActive: Boolean = false
 ) {
     MarbleBottomSheet(
         title = trx("Sources"),
@@ -1674,11 +1833,20 @@ internal fun ServersLibrarySheet(
             onAdd = onAdd,
             refreshingSources = refreshingSources,
             onRefreshSource = onRefreshSource,
-            onAddSubscription = onAddSubscription
+            onAddSubscription = onAddSubscription,
+            onPingSource = onPingSource,
+            onAddServerToSource = onAddServerToSource,
+            sweepActive = sweepActive
         )
     }
 }
 
+/**
+ * MARBLE_SERVERS_SELECTOR_V282 — the sheet's body, without the sheet.
+ *
+ * Hoisted out of [ServersLibrarySheet] for the same reason the old one was: the layout tests draw the
+ * body inside a fixed-width column, where a modal would cover the thing being measured.
+ */
 @Composable
 internal fun ServersLibrarySheetContent(
     cards: List<ServersLibraryCard>,
@@ -1694,97 +1862,141 @@ internal fun ServersLibrarySheetContent(
     onAdd: () -> Unit,
     refreshingSources: Set<String> = emptySet(),
     onRefreshSource: ((String) -> Unit)? = null,
-    onAddSubscription: ((String, String) -> Unit)? = null
+    onAddSubscription: ((String, String) -> Unit)? = null,
+    onPingSource: ((String) -> Unit)? = null,
+    onAddServerToSource: ((String) -> Unit)? = null,
+    /**
+     * MARBLE_SERVERS_SELECTOR_V282 — true while the repository is measuring anything at all.
+     *
+     * The cards' test verbs are the sheet's headline action, so they may not be the only controls in
+     * the product that look idle while a sweep runs. A sweep can belong to another source, so the
+     * sheet pairs this flag with the source *it* started: only that pair says "measuring".
+     */
+    sweepActive: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
-    val remoteCount = cards.count { it.subscription?.url?.isNotBlank() == true }
-    val subCount = cards.count { it.subscription != null }
+    val nowMs = remember { System.currentTimeMillis() }
     var showAddForm by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     var newUrl by rememberSaveable { mutableStateOf("") }
+    // Which source this sheet asked the repository to measure. Cleared as soon as no sweep is in
+    // flight, so a sweep the page started elsewhere can never make a card lie.
+    var measuringId by remember { mutableStateOf("") }
+    LaunchedEffect(sweepActive) {
+        if (!sweepActive) measuringId = ""
+    }
+
+    val locatedLabel = "${faDigits("$located")} / ${faDigits("$total")} ${trx("located")}"
 
     Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.MD.dp)) {
-        // Expressive overview summary pills
+        // ── 1. One header line: the measurement, and the two library-wide verbs as targets ──────
         Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
         ) {
-            LibrarySummaryPill(
-                label = trx("Subscriptions"),
-                value = faDigits("$subCount"),
-                tint = colors.primary,
-                modifier = Modifier.weight(1f)
-            )
-            LibrarySummaryPill(
-                label = trx("Remote"),
-                value = faDigits("$remoteCount"),
-                tint = colors.secondary,
-                modifier = Modifier.weight(1f)
-            )
-            LibrarySummaryPill(
-                label = trx("Located"),
-                value = "${faDigits("$located")}/${faDigits("$total")}",
-                tint = colors.tertiary,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
-        ) {
-            MarbleButton(
-                label = trx("Refresh all"),
-                glyph = MarbleGlyph.REFRESH,
-                style = MarbleButtonStyle.TINTED,
-                compact = true,
-                enabled = !busy,
-                onClick = onRefreshAll,
-                modifier = Modifier.weight(1f)
-            )
-            MarbleButton(
-                label = trx("Scan flags"),
-                glyph = MarbleGlyph.RADAR,
-                style = MarbleButtonStyle.TINTED,
-                compact = true,
-                enabled = !scanning,
-                onClick = onScanFlags,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        if (scanning) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MarbleRadius.CONTROL.dp))
-                    .background(colors.tertiaryContainer.copy(alpha = MarbleVeil.FADED))
-                    .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(MarbleSpace.HAIR.dp)
             ) {
-                MarbleWaveRing(size = 18.dp, color = colors.onTertiaryContainer)
                 Text(
-                    text = "${trx("Scanning flags")} · ${faDigits("$located/$total")}",
-                    color = colors.onTertiaryContainer,
-                    style = MaterialTheme.typography.labelMedium
+                    text = if (scanning) trx("Scanning flags") else locatedLabel,
+                    color = if (scanning) colors.tertiary else colors.onSurface,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = trx("Measured by the flag sweep"),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
-        } else {
-            Text(
-                text = "${faDigits("$located")} / ${faDigits("$total")} ${trx("located")}",
-                color = colors.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall
+            MarbleIconButton(
+                glyph = MarbleGlyph.RADAR,
+                containerColor = if (scanning) colors.tertiaryContainer else colors.surfaceContainerHigh,
+                tint = if (scanning) colors.onTertiaryContainer else colors.onSurfaceVariant,
+                enabled = !scanning,
+                contentDescription = trx("Scan flags"),
+                onClick = onScanFlags
+            )
+            MarbleIconButton(
+                glyph = MarbleGlyph.REFRESH,
+                containerColor = colors.surfaceContainerHigh,
+                tint = colors.onSurfaceVariant,
+                enabled = !busy,
+                contentDescription = trx("Refresh all"),
+                onClick = onRefreshAll
             )
         }
 
+        // ── 2. The libraries, as cards that are choices ────────────────────────────────────────
+        //
+        // This is where V282's first draft went wrong twice, and both corrections are worth naming:
+        //
+        //  - the *strip* it invented was a second component for the same row the product already
+        //    draws (`SourceLibraryCard`), so the sheet had two pickers that could drift apart;
+        //  - the strip had no card to hang the plan on, so the quota and the expiry day vanished from
+        //    the sheet while the design's own tests still expected them.
+        //
+        // One card per source, the card the tests already inflate, now carrying the card's *test*
+        // verb beside its overflow. One tap selects; the action column measures that subscription
+        // where it stands. Nothing on this list is behind a menu that did not have to be.
+        MarbleSectionHeader(title = trx("Choose a source"))
+        // The verbs are resolved into typed locals before the card sees them: a nested `?.let` that
+        // returns a lambda is exactly the place where a nullable callable gets invoked by accident.
+        val refreshVerb: ((String) -> Unit)? = onRefreshSource
+        val testVerb: ((String) -> Unit)? = onPingSource
+        cards.forEachIndexed { index, card ->
+            val cardRefresh: (() -> Unit)? = card.subscription?.let { sub ->
+                refreshVerb?.let { refresh -> { refresh.invoke(sub.id) } }
+            }
+            val cardTest: (() -> Unit)? = if (testVerb != null && card.count > 0) {
+                {
+                    measuringId = card.id
+                    testVerb.invoke(card.id)
+                }
+            } else {
+                null
+            }
+            SourceLibraryCard(
+                card = card,
+                selected = card.id == selectedId,
+                onSelect = { onSelect(card.id) },
+                onManage = onManageSubscription,
+                alternate = index % 2 == 1,
+                nowMs = nowMs,
+                refreshing = card.id in refreshingSources,
+                onRefresh = cardRefresh,
+                onTest = cardTest,
+                testing = sweepActive && measuringId == card.id
+            )
+        }
+
+        // ── 3. One library-wide verb for the chosen source, in words ───────────────────────────
+        // The card already measures its own library; what a card cannot say is *where the next node
+        // goes*. One labelled button answers that for the selection, and it is the only control in
+        // the sheet that reads as a sentence rather than a target.
+        val chosen = cards.firstOrNull { it.id == selectedId } ?: cards.firstOrNull()
+        if (chosen != null && onAddServerToSource != null) {
+            MarbleButton(
+                label = trx("Add server"),
+                glyph = MarbleGlyph.PLUS,
+                style = MarbleButtonStyle.TINTED,
+                compact = true,
+                onClick = { onAddServerToSource(chosen.id) },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // ── 4. Two ways to grow the library, in one row, without a form on the page ────────────
         if (onAddSubscription != null) {
             AnimatedVisibility(visible = showAddForm) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        // MARBLE_ONE_LANGUAGE_V281 — the inline add form's one geometry, shared
-                        // with the subscriptions page's copy of it.
                         .clip(RoundedCornerShape(MarbleRadius.TILE.dp))
                         .background(colors.surfaceContainerHigh)
                         .padding(MarbleSpace.TILE.dp),
@@ -1836,30 +2048,6 @@ internal fun ServersLibrarySheetContent(
             }
         }
 
-        // MARBLE_SERVER_PLAN_CARDS_V260 — one clock for the whole sheet, so two cards can never
-        // disagree about whether "today" has passed, and an alternating tone step so neighbouring
-        // subscriptions are visibly different objects.
-        val nowMs = remember { System.currentTimeMillis() }
-        Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)) {
-            cards.forEachIndexed { index, card ->
-                val sub = card.subscription
-                SourceLibraryCard(
-                    card = card,
-                    selected = card.id == selectedId,
-                    onSelect = { onSelect(card.id) },
-                    onManage = onManageSubscription,
-                    alternate = index % 2 == 1,
-                    nowMs = nowMs,
-                    refreshing = card.id in refreshingSources,
-                    onRefresh = if (sub != null && sub.url.isNotBlank() && onRefreshSource != null) {
-                        { onRefreshSource(sub.id) }
-                    } else {
-                        null
-                    }
-                )
-            }
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
@@ -1881,37 +2069,6 @@ internal fun ServersLibrarySheetContent(
                 modifier = Modifier.weight(1f)
             )
         }
-    }
-}
-
-@Composable
-private fun LibrarySummaryPill(
-    label: String,
-    value: String,
-    tint: Color,
-    modifier: Modifier = Modifier
-) {
-    val colors = MaterialTheme.colorScheme
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(MarbleRadius.CONTROL.dp))
-            .background(tint.copy(alpha = MarbleWash.SOFT))
-            .padding(horizontal = MarbleSpace.INNER.dp, vertical = MarbleSpace.SM.dp),
-        verticalArrangement = Arrangement.spacedBy(MarbleSpace.HAIR.dp)
-    ) {
-        Text(
-            text = value,
-            color = colors.onSurface,
-            style = MaterialTheme.typography.titleSmallEmphasized,
-            maxLines = 1
-        )
-        Text(
-            text = label,
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.labelSmall,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }
 
@@ -1940,7 +2097,16 @@ internal fun SourceLibraryCard(
      */
     nowMs: Long = System.currentTimeMillis(),
     refreshing: Boolean = false,
-    onRefresh: (() -> Unit)? = null
+    onRefresh: (() -> Unit)? = null,
+    /**
+     * MARBLE_POLISH_V282 — measure this library, and whether *this* card's sweep is the one running.
+     *
+     * Defaulted so the layout tests keep drawing the card they already draw; the sheet always passes
+     * both, because a card that cannot be measured is a card the reader has to leave the sheet to
+     * act on.
+     */
+    onTest: (() -> Unit)? = null,
+    testing: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -1983,7 +2149,13 @@ internal fun SourceLibraryCard(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("server-source-" + card.id)
-            .heightIn(min = 76.dp)
+            // MARBLE_SERVERS_SELECTOR_V282 — a card's own verbs live in a real column now, and a card
+            // for a subscription carries two of them. The height is the model's answer for that
+            // count (76dp for one verb, 48 + 4 + 48 for two), not a literal that happened to fit the
+            // single target the card used to have.
+            .heightIn(
+                min = ServersDeck.libraryCardHeightDp(if (card.subscription != null) 2 else 1).dp
+            )
             .clip(cardShape)
             .background(container)
             .clickable(role = Role.RadioButton) {
@@ -2012,12 +2184,19 @@ internal fun SourceLibraryCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(MarbleSpace.MD.dp)
             ) {
+                // MARBLE_POLISH_V282 — a fan of flags measures `size + overlap * (n - 1)`; the box
+                // was a fixed 56dp, so a source with four countries drew outside its own card edge.
+                val flagFan = ServersAtlas.LIBRARY_FLAG_SIZE_DP +
+                    ServersAtlas.LIBRARY_FLAG_OVERLAP_DP *
+                    (minOf(card.flags.size, ServersAtlas.CLUSTER_LIMIT) - 1).coerceAtLeast(0)
                 Box(
-                    modifier = Modifier.size(width = 56.dp, height = 36.dp),
+                    modifier = Modifier
+                        .width(flagFan.dp)
+                        .height(ServersAtlas.LIBRARY_FLAG_SIZE_DP.dp),
                     contentAlignment = Alignment.CenterStart
                 ) {
                     FlagCluster(
-                        codes = card.flags,
+                        codes = card.flags.take(ServersAtlas.CLUSTER_LIMIT),
                         size = ServersAtlas.LIBRARY_FLAG_SIZE_DP.dp,
                         overlap = ServersAtlas.LIBRARY_FLAG_OVERLAP_DP.dp,
                         ring = container
@@ -2066,6 +2245,33 @@ internal fun SourceLibraryCard(
                     modifier = Modifier.align(Alignment.Top)
                 ) {
                     val sub = card.subscription
+                    // MARBLE_POLISH_V282 — one tap measures *this* library and connects to nothing.
+                    // It sits in the column that was already reserved for the card's actions, so a
+                    // long Persian subscription name still cannot move it, and it wears the same
+                    // success tone as the group header's target: one verb, one colour, two places
+                    // the reader may be looking.
+                    if (onTest != null && card.count > 0) {
+                        if (testing) {
+                            Box(
+                                modifier = Modifier
+                                    .size(MarbleSpec.HEADER_ACTION_SIZE_DP.dp)
+                                    .testTag("server-source-testing-" + card.id),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                MarbleWaveRing(size = 18.dp, color = colors.success)
+                            }
+                        } else {
+                            MarbleIconButton(
+                                glyph = MarbleGlyph.GAUGE,
+                                containerColor = colors.successContainer,
+                                tint = colors.onSuccessContainer,
+                                enabled = !refreshing,
+                                contentDescription = "${trx("Test source")}: ${card.title}",
+                                onClick = onTest,
+                                modifier = Modifier.testTag("server-source-test-" + card.id)
+                            )
+                        }
+                    }
                     if (sub != null) {
                         Box {
                             if (refreshing) {
@@ -2162,7 +2368,9 @@ private fun ServerRowItem(
     onSwipeDelete: () -> Unit,
     menuExpanded: Boolean = false,
     onMenuExpandedChange: (Boolean) -> Unit = {},
-    onMenuAction: (ServerMenuAction) -> Unit = {}
+    onMenuAction: (ServerMenuAction) -> Unit = {},
+    /** MARBLE_POLISH_V282 — the ping capsule is the row's own measurement target. */
+    onPing: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val dismissState = rememberSwipeToDismissBoxState()
@@ -2245,7 +2453,8 @@ private fun ServerRowItem(
                 onLongPress = onLongPress,
                 menuExpanded = menuExpanded,
                 onMenuExpandedChange = onMenuExpandedChange,
-                onMenuAction = onMenuAction
+                onMenuAction = onMenuAction,
+                onPing = onPing
             )
         }
     }
@@ -2287,7 +2496,16 @@ internal fun ServerRowContent(
     // also drawn on its own by the layout tests, where a bubble would be a second thing on screen.
     menuExpanded: Boolean = false,
     onMenuExpandedChange: (Boolean) -> Unit = {},
-    onMenuAction: (ServerMenuAction) -> Unit = {}
+    onMenuAction: (ServerMenuAction) -> Unit = {},
+    /**
+     * MARBLE_POLISH_V282 — measure *this* row, in the place the reading already lives.
+     *
+     * The page's verb was "test everything" or "test one subscription", and a single node could only
+     * be measured from the overflow menu — two taps and a read, to ask one server how far away it is.
+     * The capsule that carries the number is now the target that produces it: one tap anywhere on the
+     * reading. Defaulted, because the layout tests draw the row without a page behind it.
+     */
+    onPing: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val strings = Tr.now
@@ -2307,11 +2525,20 @@ internal fun ServerRowContent(
         checked -> trx("Checked")
         else -> ""
     }
-    // One tonal slab per row: quiet at rest, green-washed when the tunnel is on it, secondary
-    // when it is the route the Home pill will use, and primary-tinted when it is selected.
+    // One tonal slab per row: quiet at rest, the success container when the tunnel is on it, and a
+    // wash of the brand tone when this row is the route the Home pill will use or the row the reader
+    // checked. Three states, one ladder (see `MarbleWash`), and no raw semantic container anywhere —
+    // the second was the light-theme value the dark themes never repainted.
     val container = when {
+        // The tunnel's own row keeps the status container at full strength: unlike the raw
+        // `secondaryContainer` this ladder used to mix in, `successContainer` is defined for both
+        // schemes, and here the colour is a *verdict* (the tunnel is on this node), not a selection.
         active -> colors.successContainer
-        selected || checked -> colors.secondaryContainer.copy(alpha = MarbleVeil.GHOST)
+        // MARBLE_POLISH_V282 — the selected row's slab was the *raw* light semantic container at
+        // 38 % alpha, which on a dark or Amoled theme is a pale lavender wash behind dark text: a
+        // selected row looked disabled rather than chosen. It is the primary tone washed instead,
+        // which is the same "this one is picked" language the cards use.
+        selected || checked -> colors.primary.copy(alpha = MarbleWash.SOFT)
         else -> colors.surfaceContainerLow
     }
     val accent = when {
@@ -2409,12 +2636,16 @@ internal fun ServerRowContent(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            // MARBLE_SERVERS_SELECTOR_V282 — the transport line may wrap to two lines instead of
+            // slicing a Persian country name mid-word (`آلما…`), and it steps up one veil rung so a
+            // 12sp label on a tonal slab is no longer the lightest thing on the row. The row's own
+            // height cap still holds: two lines plus the title is exactly ROW_MAX_HEIGHT_DP.
             Text(
                 text = if (active) "${trx("Active")} · $subtitle" else subtitle,
                 modifier = Modifier.testTag("server-row-transport-${profile.id}"),
-                color = colors.onSurfaceVariant,
+                color = colors.onSurfaceVariant.copy(alpha = MarbleVeil.NEAR),
                 style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -2423,11 +2654,14 @@ internal fun ServerRowContent(
             result = result,
             probeState = probeState,
             health = health,
-            // 88dp is ServersDeck.PING_COLUMN_WIDTH_DP: the column is reserved before the
-            // first measurement, so a result never shifts the row.
+            // The column is reserved before the first measurement, so a result never shifts the
+            // row — and MARBLE_POLISH_V282 made it a press target, so the reservation is read from
+            // the deck rather than typed here a second time: one number, three readers (row, test,
+            // the atlas width budget).
             modifier = Modifier
-                .width(88.dp)
-                .testTag("server-row-ping-${profile.id}")
+                .width(ServersDeck.PING_COLUMN_WIDTH_DP.dp)
+                .testTag("server-row-ping-${profile.id}"),
+            onTap = onPing
         )
 
         // MARBLE_SERVER_BUBBLE_V256 — the overflow is the bubble's anchor, not a sheet's trigger.
@@ -2459,7 +2693,9 @@ private fun ServerPingCell(
     result: BenchmarkResult?,
     probeState: ProbeState,
     health: ServerHealth,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** MARBLE_POLISH_V282 — the reading *is* the measurement: tapping it re-runs it. */
+    onTap: (() -> Unit)? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val strings = Tr.now
@@ -2484,32 +2720,58 @@ private fun ServerPingCell(
         readout == PingReadout.SLOW
     val unit = if (text.isNotEmpty() && reported) " ms" else ""
 
+    // MARBLE_SERVERS_SELECTOR_V282 — the capsule is one fixed width for *every* state, and the
+    // waiting state lives inside it. It used to be two different widths: a measured row drew a
+    // 76dp pill and a row being probed drew a wave ring plus a skeleton, so the column visibly
+    // twitched as a sweep walked down the list. Same box, same end edge, in all three states.
+    // The *column* is the target, not the 76dp capsule inside it: a reading is a 32dp object, and a
+    // 32dp target is the bug this pass exists to fix. The reserved 88dp box is at least 48dp tall on
+    // every row, so that is where the tap lives.
     Box(
-        modifier = modifier,
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .then(
+                if (onTap != null && !measuring) {
+                    Modifier
+                        .clip(RoundedCornerShape(MarbleRadius.ROW_ICON.dp))
+                        .clickable(role = Role.Button, onClick = onTap)
+                } else {
+                    Modifier
+                }
+            ),
         contentAlignment = Alignment.CenterEnd
     ) {
-        if (measuring) {
-            PingSkeleton()
-        } else {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MarbleRadius.ROW_ICON.dp))
-                    .background(tone.copy(alpha = MarbleWash.SOFT))
-                    .padding(
-                        horizontal = MarbleSpace.ROW_GAP.dp,
-                        vertical = MarbleSpace.XS.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp)
-            ) {
+        Row(
+            modifier = Modifier
+                .width(ServersDeck.PING_CAPSULE_WIDTH_DP.dp)
+                .heightIn(min = 32.dp)
+                .clip(RoundedCornerShape(MarbleRadius.ROW_ICON.dp))
+                .background(tone.copy(alpha = MarbleWash.SOFT))
+                .padding(
+                    horizontal = MarbleSpace.ROW_GAP.dp,
+                    vertical = MarbleSpace.XS.dp
+                ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp)
+        ) {
+            if (measuring) {
+                MarbleWaveRing(size = MarbleMeasure.GLYPH_SM_DP.dp, color = tone)
+                MarbleSkeleton(
+                    modifier = Modifier.weight(1f),
+                    height = MarbleSpace.SM.dp,
+                    shape = CircleShape
+                )
+            } else {
                 PingBars(readout = readout, tone = tone)
                 Text(
                     text = text + unit,
+                    modifier = Modifier.weight(1f),
                     color = tone,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontWeight = FontWeight.Bold,
                         fontFeatureSettings = "tnum"
                     ),
+                    textAlign = TextAlign.End,
                     maxLines = 1
                 )
             }
@@ -2523,36 +2785,6 @@ private fun PingBars(readout: PingReadout, tone: Color) {
     // MARBLE_ONE_LANGUAGE_V281 — the heights were four literals typed here and the idle bars were a
     // second private grey; both belong to the shared meter now.
     MarbleLevelBars(level = pingBars(readout), tone = tone)
-}
-
-/** Expressive wave ring + skeleton shimmer while a probe is in flight. */
-@Composable
-private fun PingSkeleton() {
-    val colors = MaterialTheme.colorScheme
-    // MARBLE_ONE_LANGUAGE_V281 — this pill breathed at 900 ms and the IP page's placeholders at
-    // 1200 ms, so "still working" looked like two products working. It is the kit's skeleton now:
-    // one rhythm, and full strength because 26 dp of it is the whole mark.
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(MarbleRadius.ROW_ICON.dp))
-            .background(colors.primary.copy(alpha = MarbleWash.SOFT))
-            .padding(
-                horizontal = MarbleSpace.SM.dp,
-                vertical = MarbleSpace.XS.dp
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
-    ) {
-        MarbleWaveRing(size = MarbleMeasure.GLYPH_SM_DP.dp, color = colors.primary)
-        MarbleSkeleton(
-            modifier = Modifier.width(26.dp),
-            height = MarbleSpace.SM.dp,
-            shape = CircleShape,
-            ink = colors.onSurfaceVariant,
-            strength = 1f,
-            label = "pingSkeleton"
-        )
-    }
 }
 
 /**
@@ -3058,11 +3290,22 @@ internal fun ServerQrShareSheet(
                 verticalArrangement = Arrangement.spacedBy(MarbleSpace.LG.dp)
             ) {
                 if (qr != null) {
+                    // MARBLE_POLISH_V282 — the only two literal colours left in `ui/` outside the
+                    // flag art, and they are literal *on purpose*: a QR is read by a camera, so its
+                    // light and dark must be an absolute contrast (near-black modules on white),
+                    // never the theme's surface pair — a "themed" QR is a QR that fails to scan on a
+                    // dark phone. What was missing is this sentence, and the box's own quiet border,
+                    // so the white square no longer reads as a floating artifact of the sheet.
                     Box(
                         modifier = Modifier
                             .size(220.dp)
                             .clip(RoundedCornerShape(MarbleRadius.CONTROL.dp))
                             .background(Color.White)
+                            .border(
+                                width = 1.dp,
+                                color = colors.onSurface.copy(alpha = MarbleWash.FAINT),
+                                shape = RoundedCornerShape(MarbleRadius.CONTROL.dp)
+                            )
                             .padding(MarbleSpace.TILE.dp),
                         contentAlignment = Alignment.Center
                     ) {

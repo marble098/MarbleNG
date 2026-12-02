@@ -170,3 +170,39 @@ fun buildMarbleTypography(family: FontFamily): Typography {
         labelSmallEmphasized = labelSmall.emphasized()
     )
 }
+
+// MARBLE_POLISH_V282 — one resolver for "which family may this sentence be set in".
+//
+// Two visual bugs came out of the tabular voice (`fontFamily = FontFamily.Monospace`) being applied
+// with no test for the script it would have to render:
+//
+//  - a Persian page set a Persian label in a monospace face that has no Arabic-script glyphs, so the
+//    reader saw tofu or a fallback of a different weight beside the number it was labelling;
+//  - a Latin page set an accented Latin character (`–`, `·`, `—`) in the same face, and the glyph
+//    fell back to a *second* typeface mid-string, which is why one subtitle looked assembled from
+//    two fonts on some devices and fine on others.
+//
+// The rule is one function instead of a hundred call-site decisions: a string is tabular only while
+// every character it contains is either drawn by the monospace face or a digit the product prints in
+// Latin (`faDigits` is what turns a number into a Persian one, so a Persian page already has none).
+// Anything else is set in the resolved UI family, which is the one face that is guaranteed to draw
+// the whole sentence at one weight.
+private val TABULAR_SAFE = ('0'..'9') + ('a'..'z') + ('A'..'Z') +
+    " .,:;%+-/()[]{}<>#*=!_|·×→←↑↓°~^\\\"'".toList()
+
+/** True while [text] can be set in the monospace face without falling back to a second font. */
+fun marbleTabularSafe(text: String): Boolean = text.all { it in TABULAR_SAFE }
+
+/**
+ * The family for a measured value: tabular while the characters allow it, the UI family otherwise.
+ *
+ * Never returns Monospace for a Persian sentence, and never returns it for a string carrying a
+ * character the face does not draw — an en or em dash, a Persian digit — which is the fallback the
+ * eye reads as "two fonts in one line".
+ *
+ * The middle dot is deliberately *allowed*: Android's monospace face draws it, so `Full TUN · sing`
+ * stays tabular and stays one family. The first draft of V282's test asserted the opposite and CI
+ * was right to fail it — a rule is only worth its table.
+ */
+fun marbleNumericFamily(text: String, enabled: Boolean = true): FontFamily =
+    if (enabled && marbleTabularSafe(text)) FontFamily.Monospace else FontFamily.Default

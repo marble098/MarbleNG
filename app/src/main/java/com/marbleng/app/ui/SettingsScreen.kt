@@ -55,6 +55,9 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -784,20 +787,33 @@ private fun SettingsCategoryChip(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
     ) {
+        // MARBLE_POLISH_V282 — the *mark* is 18dp when chosen and 10dp when not, and it was the
+        // entire press target as well: a chip the eye reads instantly and the thumb misses by two
+        // millimetres. The ring below is the 48dp target, for talk-back and for the keyboard; the
+        // motif inside it keeps the exact geometry the selected/unselected contrast was built on.
+        // It is a *peer* of the row's own tap, not a nested one: the row is still the chip's
+        // gesture, so a touch on the mark cannot dismiss a menu twice or fire one handler two ways.
         Box(
             modifier = Modifier
-                .size(if (selected) 18.dp else 10.dp)
-                .clip(marbleExpressiveShape(motif))
-                .background(if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = MarbleVeil.GHOST)),
+                .size(MarbleSpec.HEADER_ACTION_SIZE_DP.dp)
+                .semantics { role = Role.RadioButton; this.selected = selected },
             contentAlignment = Alignment.Center
         ) {
-            if (selected) {
-                MarbleGlyphIcon(
-                    glyph = MarbleGlyph.CHECK,
-                    color = colors.onPrimary,
-                    modifier = Modifier.size(11.dp),
-                    weight = 1.25f
-                )
+            Box(
+                modifier = Modifier
+                    .size(if (selected) 18.dp else 10.dp)
+                    .clip(marbleExpressiveShape(motif))
+                    .background(if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = MarbleVeil.QUIET)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (selected) {
+                    MarbleGlyphIcon(
+                        glyph = MarbleGlyph.CHECK,
+                        color = colors.onPrimary,
+                        modifier = Modifier.size(11.dp),
+                        weight = 1.25f
+                    )
+                }
             }
         }
         Text(

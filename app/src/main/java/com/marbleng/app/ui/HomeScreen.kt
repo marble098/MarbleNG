@@ -7,20 +7,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -33,26 +26,22 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,23 +60,20 @@ import com.marbleng.app.model.HomeHeroStudio
 import com.marbleng.app.model.HomePingAction
 import com.marbleng.app.model.HomeSection
 import com.marbleng.app.model.HomeStudio
-import com.marbleng.app.model.IpAddressBook
-import com.marbleng.app.model.ProbeMethod
 import com.marbleng.app.model.ProxyProfile
 import com.marbleng.app.model.applyTo
 import com.marbleng.app.model.connectModeChipOf
 import com.marbleng.app.model.parseHomePingAction
 import com.marbleng.app.ui.theme.MARBLE_CHROME_FLIGHT_MS
 import com.marbleng.app.ui.theme.MarbleRadius
-import com.marbleng.app.ui.theme.MarbleRowIconShape
 import com.marbleng.app.ui.theme.MarbleSelectionRung
 import com.marbleng.app.ui.theme.MarbleSpace
 import com.marbleng.app.ui.theme.MarbleSpec
 import com.marbleng.app.ui.theme.MarbleTheme
 import com.marbleng.app.ui.theme.MarbleVeil
 import com.marbleng.app.ui.theme.MarbleWash
-import com.marbleng.app.ui.theme.marbleDefaultSpatialSpec
 import com.marbleng.app.ui.theme.marbleMotion
+import com.marbleng.app.ui.theme.marbleNumericFamily
 import com.marbleng.app.ui.theme.panSpec
 import com.marbleng.app.ui.theme.settleSpec
 import com.marbleng.app.ui.theme.success
@@ -421,30 +407,32 @@ fun HomeScreen(
                 }
 
                 HomeSection.ROUTE -> item(key = "home-route-section") {
-                    // Two of the four switches live here: the route strip and the exit-IP box are
-                    // separate answers to separate questions, so they are two gates, not one.
+                    // MARBLE_POLISH_V282 — the section is the *route*, and only the route.
+                    //
+                    // V260/V261 shrank this block once and left the pair of tiles under it: a "Ping"
+                    // tile and an "Exit IP" tile, side by side, on a page whose hero panel already
+                    // prints Ping, Jitter, Uptime and Exit IP two hundred pixels above. The same
+                    // four facts appeared twice on one screen — and the IP tile was the *second*
+                    // address the page had drawn, which is why a reader asked whether Home had
+                    // stopped measuring. It reads as a duplicate because it is one.
+                    //
+                    // The identity half belongs to the IP tab — one tap away, and the dock's own
+                    // destination. The route half stays here, because "connected to what?" is a
+                    // question about this page's subject.
                     AnimatedVisibility(
-                        visible = widgets.showRouteCard || widgets.showIpBox,
+                        visible = widgets.showRouteCard,
                         enter = appear,
                         exit = vanish
                     ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)) {
-                            // MARBLE_HOME_DECLUTTER_V260 — no section label above the route card.
-                            // The card's own first line *is* the server's name, and a heading that
-                            // says "Active Route" over a card that says "Berlin 01" is the page
-                            // answering one question twice.
-                            HomeRouteAndIdentityCard(
-                                repo = repo,
-                                activeRoute = activeRoute,
-                                connected = connected,
-                                showRoute = widgets.showRouteCard,
-                                showIpBox = widgets.showIpBox,
-                                onOpenServers = onOpenServers,
-                                onOpenServerDetail = onOpenServerDetail,
-                                onTriggerPing = triggerHomePing,
-                                onOpenIpPage = onOpenIpPage
-                            )
-                        }
+                        HomeRouteAndIdentityCard(
+                            repo = repo,
+                            activeRoute = activeRoute,
+                            connected = connected,
+                            showRoute = true,
+                            onOpenServers = onOpenServers,
+                            onOpenServerDetail = onOpenServerDetail,
+                            onTriggerPing = triggerHomePing
+                        )
                     }
                 }
 
@@ -719,10 +707,22 @@ private fun HomeQuickTile(
 }
 
 /**
- * MARBLE_EXPRESSIVE_STUDIO_V252 — Expressive Route & Identity Bento.
+ * MARBLE_POLISH_V282 — the route, as one line under the hero.
  *
- * Replaces the four-row vertical divider list with a tonal active-server card above a balanced
- * two-column Expressive Bento pair for Ping (`Sunny` / `LoadingIndicator`) and Exit IP (`Clover`).
+ * V252 built this as a *card*: an active-server header over a two-cell Bento pair (Ping, Exit IP).
+ * The pair went in V260, the tile framing it now, and what was left was a card whose only job is
+ * "which server is the tunnel on?" — a question one strip answers better than a card. So this is the
+ * server, its flag, its protocol and subscription, the one measurement that re-runs the hero's own
+ * probe, and the way into its details or the whole library.
+ *
+ * `showRoute` is the section's gate. Two parameters are *gone* rather than unused: the exit-IP
+ * switch and the open-the-IP-page callback existed to draw a second address and open that tab from
+ * it, and the tile that did both was the duplicate this pass deleted — a parameter kept "for the
+ * record" would be a switch nothing reads, which is exactly the kind of ghost V258 was written to
+ * stop. The stored setting itself survives in `HomeLayout`, so an old backup still loads. The name
+ * stays because
+ * `docs/EXPRESSIVE_HOME_AND_SETTINGS_V252.md` records this composable, and a rename would make that
+ * chapter describe a function that never existed.
  */
 @Composable
 private fun HomeRouteAndIdentityCard(
@@ -730,101 +730,55 @@ private fun HomeRouteAndIdentityCard(
     activeRoute: ProxyProfile?,
     connected: Boolean,
     showRoute: Boolean = true,
-    showIpBox: Boolean = true,
     onOpenServers: () -> Unit,
     onOpenServerDetail: (ProxyProfile) -> Unit,
-    onTriggerPing: () -> Unit,
-    onOpenIpPage: () -> Unit
+    onTriggerPing: () -> Unit
 ) {
     val tones = marbleExpressiveTones()
     val motion = marbleMotion()
     val strings = Tr.now
     val countryCode = activeRoute?.let { repo.serverLocation(it).code }
-
+    val inspectDesc = trx("Inspect Server Configuration")
+    // One quiet measurement under the route's name: the ping capsule is the only place this section
+    // prints a number, so it carries the tap that refreshes it. The reading is the *connected*
+    // measurement while a tunnel is up and the *selected* route's measurement otherwise — the same
+    // pairing the hero's PING cell makes.
     val pingState = if (connected) repo.connectionPingState else repo.selectedPingState
     val pingMs = if (connected) repo.connectionPingMs else repo.selectedPingMs
-    val pingFailure = if (connected) repo.connectionPingFailure else repo.selectedPingFailure
-    val isMeasuring = pingState == ConnectionPingState.MEASURING || repo.probeActive
-
-    val pingHeadline = when {
-        isMeasuring -> strings.measuring
-        pingState == ConnectionPingState.MEASURED && pingMs > 0 -> faDigits("$pingMs ms")
-        pingState == ConnectionPingState.FAILED -> pingFailure.ifBlank { strings.pingFailed }
-        repo.livePingMs > 0 && connected -> faDigits("${repo.livePingMs} ms")
-        else -> strings.testPing
+    val measuring = pingState == ConnectionPingState.MEASURING
+    val pingLabel = when {
+        measuring -> strings.measuring
+        pingMs > 0 -> faDigits("$pingMs ms")
+        activeRoute == null -> trx("No route yet")
+        else -> trx("Test route")
     }
 
-    val methodName = when (repo.settings.probeMethod) {
-        ProbeMethod.REAL_DELAY -> trx("Real delay")
-        ProbeMethod.TCP_PING -> trx("TCP ping")
-        ProbeMethod.URL_TEST -> trx("URL test")
-    }
-    val pingSub = buildString {
-        append(methodName)
-        if (connected && repo.liveJitterMs > 0) {
-            append(" · ")
-            append(trx("Jitter"))
-            append(" ${faDigits("${repo.liveJitterMs} ms")}")
-        }
-        if (repo.probeActive) {
-            append(" · ")
-            append(trx("Tap to stop"))
-        }
-    }
-
-    val pingPair = when {
-        pingState == ConnectionPingState.MEASURED && pingMs in 1..180 -> tones.mint
-        pingState == ConnectionPingState.MEASURED && pingMs > 180 -> tones.amber
-        else -> tones.plum
-    }
-
-    val ipReport = repo.ipStackReport
-    val intel = repo.serverIntel
-    val ipTitle = when {
-        repo.ipStackScanning && ipReport?.exit?.discovered != true -> strings.resolving
-        ipReport?.exit?.address?.isNotBlank() == true -> ipReport.exit!!.address
-        intel != null && intel.ip.isNotBlank() -> intel.ip
-        else -> strings.ipAddress
-    }
-    val ipSubtitle = when {
-        ipReport?.exit?.discovered == true -> {
-            val detailed = IpAddressBook.egressDetail(ipReport.exit)
-            detailed.ifBlank { trx("Public exit address") }
-        }
-        intel != null -> listOf(intel.locationLabel, intel.datacenterLabel)
-            .filter { it.isNotBlank() }
-            .joinToString(" · ")
-            .ifBlank { trx("Tap to open the IP page") }
-        repo.serverIntelError.isNotBlank() -> trx(repo.serverIntelError)
-        else -> trx("Tap to open every address on this phone")
-    }
-    val inspectDesc = trx("Inspect Server Configuration")
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)
+    AnimatedVisibility(
+        visible = showRoute,
+        enter = fadeIn(motion.settleSpec(MARBLE_CHROME_FLIGHT_MS)) +
+            expandVertically(animationSpec = motion.panSpec(MARBLE_CHROME_FLIGHT_MS)),
+        exit = fadeOut(motion.settleSpec(MARBLE_CHROME_FLIGHT_MS)) +
+            shrinkVertically(animationSpec = motion.panSpec(MARBLE_CHROME_FLIGHT_MS))
     ) {
-        AnimatedVisibility(
-            visible = showRoute,
-            enter = fadeIn(motion.settleSpec(MARBLE_CHROME_FLIGHT_MS)) +
-                expandVertically(animationSpec = motion.panSpec(MARBLE_CHROME_FLIGHT_MS)),
-            exit = fadeOut(motion.settleSpec(MARBLE_CHROME_FLIGHT_MS)) +
-                shrinkVertically(animationSpec = motion.panSpec(MARBLE_CHROME_FLIGHT_MS))
-        ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(marbleAsymmetricShape(prominent = false))
                 .background(tones.sky.container)
                 .clickable(role = Role.Button, onClick = onOpenServers)
-                .padding(start = MarbleSpace.LG.dp, end = MarbleSpace.MD.dp, top = MarbleSpace.TILE.dp, bottom = MarbleSpace.TILE.dp),
+                .padding(
+                    start = MarbleSpace.LG.dp,
+                    end = MarbleSpace.MD.dp,
+                    top = MarbleSpace.MD.dp,
+                    bottom = MarbleSpace.MD.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarbleSpace.MD.dp)
         ) {
             MarbleServerAvatar(
                 profile = activeRoute,
                 countryCode = countryCode,
-                size = 46.dp
+                size = 40.dp
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -839,14 +793,56 @@ private fun HomeRouteAndIdentityCard(
                 )
                 Text(
                     text = if (activeRoute != null) {
-                        "${protocolShortLabel(activeRoute)} · ${activeRoute.subscriptionName}"
+                        listOf(protocolShortLabel(activeRoute), activeRoute.subscriptionName)
+                            .filter { it.isNotBlank() }
+                            .joinToString(" \u00b7 ")
                     } else {
                         trx("Select or import a server from the Servers tab")
                     },
                     color = tones.sky.content.copy(alpha = MarbleVeil.NEAR),
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
+                )
+            }
+            // The route's own measurement, as a tap target: it re-runs the probe the hero's ping
+            // cell runs, so the two can never print two different numbers for one route.
+            //
+            // MARBLE_POLISH_V282 — this capsule is 40dp tall *by design* (it is a sub-line reading,
+            // not a bar), and it is the one new target in this pass that did not get a 48dp box. The
+            // capsule keeps its geometry; the touch area is the platform's minimum, so the hit region
+            // and the reserved action column beside it stay the same height instead of one being
+            // two millimetres shorter than the other on the same row.
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(percent = 50))
+                    .background(tones.sky.content.copy(alpha = MarbleWash.SOFT))
+                    .clickable(role = Role.Button, onClick = onTriggerPing)
+                    .semantics { contentDescription = pingLabel }
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
+            ) {
+                if (measuring) {
+                    MarbleWaveRing(size = 16.dp, color = tones.sky.content)
+                } else {
+                    MarbleGlyphIcon(
+                        glyph = MarbleGlyph.GAUGE,
+                        color = tones.sky.content,
+                        modifier = Modifier.size(16.dp),
+                        weight = 1.15f
+                    )
+                }
+                Text(
+                    text = pingLabel,
+                    color = tones.sky.content,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    maxLines = 1
                 )
             }
             if (activeRoute != null) {
@@ -863,149 +859,6 @@ private fun HomeRouteAndIdentityCard(
             } else {
                 MarbleChevron(size = 18.dp, tint = tones.sky.content)
             }
-        }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)
-        ) {
-            HomeMetricBentoTile(
-                overline = strings.connectionPing,
-                value = pingHeadline,
-                subtitle = pingSub,
-                glyph = MarbleGlyph.GAUGE,
-                motif = MarbleExpressiveMotif.SUNNY,
-                pair = pingPair,
-                loading = isMeasuring,
-                monospaceValue = !isMeasuring && (pingMs > 0 || (connected && repo.livePingMs > 0)),
-                flipped = false,
-                onClick = onTriggerPing,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-            if (showIpBox) HomeMetricBentoTile(
-                overline = trx("Exit IP"),
-                value = ipTitle,
-                subtitle = ipSubtitle,
-                glyph = MarbleGlyph.GLOBE,
-                motif = MarbleExpressiveMotif.CLOVER,
-                pair = tones.lavender,
-                loading = repo.ipStackScanning && ipReport?.exit?.discovered != true,
-                monospaceValue = ipReport?.exit?.address?.isNotBlank() == true || (intel != null && intel.ip.isNotBlank()),
-                flipped = true,
-                onClick = {
-                    if (ipReport == null && !repo.ipStackScanning) {
-                        repo.refreshIpStack()
-                    }
-                    onOpenIpPage()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-        }
-    }
-}
-
-@Composable
-private fun HomeMetricBentoTile(
-    overline: String,
-    value: String,
-    subtitle: String,
-    glyph: MarbleGlyph,
-    motif: MarbleExpressiveMotif,
-    pair: MarbleExpressivePair,
-    loading: Boolean,
-    monospaceValue: Boolean,
-    flipped: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val motion = marbleMotion()
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) MarbleSpec.PRESSED_SCALE else 1f,
-        animationSpec = if (motion.still) snap() else marbleDefaultSpatialSpec(),
-        label = "homeMetricPress"
-    )
-    val shape = marbleAsymmetricShape(
-        prominent = false,
-        pressed = pressed,
-        flipped = flipped
-    )
-
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(shape)
-            .background(pair.container)
-            .clickable(
-                role = Role.Button,
-                interactionSource = interaction,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                onClick = onClick
-            )
-            .padding(MarbleSpace.LG.dp),
-        verticalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(MarbleSpec.ROW_ICON_SIZE_DP.dp)
-                    .clip(MarbleRowIconShape)
-                    .background(pair.badge.copy(alpha = MarbleWash.TINT)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (loading) {
-                    // MARBLE_EXPRESSIVE_WAVE_V273 — the same wave the rest of the product
-                    // draws, inscribed in the exact box the spinner used to fill.
-                    MarbleWaveRing(size = 22.dp, color = pair.badge)
-                } else {
-                    MarbleGlyphIcon(
-                        glyph = glyph,
-                        color = pair.badge,
-                        modifier = Modifier.size(22.dp),
-                        weight = 1.08f
-                    )
-                }
-            }
-            Spacer(Modifier.weight(1f))
-            Text(
-                text = overline,
-                color = pair.content.copy(alpha = MarbleVeil.QUIET),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.HAIR.dp)) {
-            Text(
-                text = value,
-                color = pair.content,
-                style = MaterialTheme.typography.titleMediumEmphasized.copy(
-                    fontFamily = if (monospaceValue) FontFamily.Monospace else FontFamily.Default
-                ),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                color = pair.content.copy(alpha = MarbleVeil.QUIET),
-                style = MaterialTheme.typography.bodySmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
         }
     }
 }
@@ -1129,7 +982,9 @@ private fun HomeTelemetryCard(
                 Text(
                     text = strings.copyAction,
                     color = colors.primary,
-                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace)
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontWeight = FontWeight.SemiBold
+                    )
                 )
             }
         }
@@ -1160,12 +1015,15 @@ private fun HomeReading(
         verticalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
     ) {
         MarbleRowIcon(glyph = glyph, tint = tint, size = 24.dp, glyphSize = 14.dp)
+        // MARBLE_POLISH_V282 — a rate is `faDigits("12.4 MB/s")` on a Persian page: Arabic-script
+        // digits, an accented unit and a slash. The monospace face draws none of the first two, so
+        // the number and its unit were assembled from two fonts. The resolver decides, per string.
         Text(
             text = value,
             color = colors.onSurface,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.Bold,
-                fontFamily = FontFamily.Monospace
+                fontFamily = marbleNumericFamily(value)
             ),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis

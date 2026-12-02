@@ -105,13 +105,18 @@ internal fun MarblePlanPlate(
         label = "planUsageFill"
     )
 
+    // MARBLE_POLISH_V282 — this plate stacked the page surface at 55 % alpha under a container at
+    // 55 %: on a dark theme the first layer is a *hole* into the sheet and the second paints over it,
+    // so the plate read as a black rectangle with a faint tint on True-black and as a grey dent on
+    // light. One tonal ground, drawn once, is what the kit's cards use — and the expiry chip below
+    // sits on it as a wash of the ink instead of a second hole.
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("server-plan-plate")
             .clip(RoundedCornerShape(MarbleRadius.TILE.dp))
-            .background(colors.surface.copy(alpha = MarbleVeil.FADED))
-            .background(tones.plum.container.copy(alpha = MarbleVeil.FADED))
+            .background(colors.surfaceContainerHigh)
+            .background(tones.plum.container.copy(alpha = MarbleWash.SOFT))
             .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.INNER.dp),
         verticalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
     ) {
@@ -220,7 +225,7 @@ internal fun MarblePlanPlate(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(MarbleRadius.XS.dp))
-                        .background(colors.surface.copy(alpha = MarbleVeil.FADED))
+                        .background(colors.onSurface.copy(alpha = MarbleWash.FAINT))
                         .padding(horizontal = MarbleSpace.SM.dp, vertical = MarbleSpace.HAIR.dp)
                 ) {
                     Text(

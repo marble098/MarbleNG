@@ -15,7 +15,11 @@ import org.junit.Test
  * one echoed back, and it cannot see a key that is looked up through a variable (the ladder's
  * three hints and the four palettes arrive that way). This test does both, on the handful of
  * strings this pass introduced, and it re-asserts V249's orthography rule on each of them: a
- * translation that ships glued (`نسخهها`) is the bug that pass existed to kill.
+ * translation that ships glued (a plural that lost its half-space) is the bug that pass existed to
+ * kill. The example is described rather than quoted: quoting a glued word in a comment makes the
+ * normaliser flag the *comment*, which is how this doc line became the only line in the repo that
+ * `tools/persian-normalize.py --check` refused — a false positive that hid nothing but cost a
+ * reader a minute every pass.
  */
 class PersianCopyV258Test {
 

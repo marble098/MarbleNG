@@ -59,6 +59,17 @@ object MarbleSpace {
     /** A card's inner padding ([MarbleSpec.CARD_PADDING_DP]). */
     const val LG: Int = 16
 
+    /**
+     * MARBLE_POLISH_V282 — the rung between [LG] and [XL].
+     *
+     * The product kept reaching for 18dp (a sheet's inner air, the breath under a hero's route strip)
+     * and snapping every one of them up to 20 changed the density of four screens in one commit. 18
+     * is a real step on a 2dp grid — half a structural step above a card's padding, which is what
+     * "one breath louder than the card" means — so it is a rung now, named instead of typed. It is
+     * declared after [LG] on purpose: the constants read in the order the scale runs.
+     */
+    const val PROSE: Int = 18
+
     /** The screen gutter and a generous card padding ([MarbleSpec.SCREEN_HORIZONTAL_PADDING_DP]). */
     const val XL: Int = 20
 
@@ -69,7 +80,7 @@ object MarbleSpace {
     const val BLOCK: Int = 32
 
     /** Every rung, in ascending order. The conformance gate reads this list. */
-    val SCALE: List<Int> = listOf(HAIR, XS, ROW_GAP, SM, INNER, MD, TILE, LG, XL, XXL, BLOCK)
+    val SCALE: List<Int> = listOf(HAIR, XS, ROW_GAP, SM, INNER, MD, TILE, LG, PROSE, XL, XXL, BLOCK)
 
     /** The structural step of the scale; the optical half-step is `STRUCTURAL_STEP / 2`. */
     const val STRUCTURAL_STEP: Int = 4
