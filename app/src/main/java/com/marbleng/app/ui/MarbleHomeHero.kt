@@ -24,13 +24,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +58,7 @@ import com.marbleng.app.model.HeroMetric
 import com.marbleng.app.model.HeroMetricKind
 import com.marbleng.app.model.HeroTone
 import com.marbleng.app.model.HomeHeroSnapshot
+import com.marbleng.app.model.ZenHome
 import com.marbleng.app.ui.theme.MarbleRadius
 import com.marbleng.app.ui.theme.MarbleSpace
 import com.marbleng.app.ui.theme.MarbleVeil
@@ -71,15 +72,22 @@ import com.marbleng.app.ui.theme.toneContainer
 import com.marbleng.app.ui.theme.warning
 
 /**
- * MARBLE_HOME_HERO_V261 — the top of Home, rebuilt as one flexible Material 3 Expressive surface.
+ * MARBLE_HOME_HERO_V261 + MARBLE_ZEN_HOME_V283 — the top of Home, rebuilt as one flexible
+ * Material 3 Expressive surface.
  *
  * The panel integrates:
  *  - a morphing `MaterialShapes` phase emblem with bounded `ConnectPulse` when connected and
  *    `MarbleWaveRing` during connection/probe transitions;
  *  - tonal overline + mode/engine context pill and `headlineSmallEmphasized` state heading;
  *  - an elevated route strip showing flag, server title, protocol/source detail, and switch cue;
- *  - an interlocking 2x2 Expressive Bento telemetry grid (`Ping`, `Jitter`, `Uptime`, `Exit IP`)
- *    with per-metric `MaterialShapes` badges and semantic tones from [HeroTone].
+ *  - one seamless glass stats card (`Ping`, `Jitter`, `Uptime`, `Exit IP`) with subtle dividers
+ *    instead of four separate boxes (V283), with semantic tones from [HeroTone].
+ *
+ * V283 adds [showMetrics]: when the reader chose the Hero-card connect style, the connect pill
+ * lives on Home and the stats card sits *below* it, so the caller draws the panel without its
+ * grid and renders [HeroMetricGrid] under the pill. The two dock styles keep the grid inside
+ * the panel, where the dock — not Home — owns the connect control. Either way the four facts
+ * are one card, never four.
  */
 @Composable
 internal fun MarbleHeroPanel(
@@ -93,7 +101,8 @@ internal fun MarbleHeroPanel(
     onOpenLogs: (() -> Unit)? = null,
     onOpenRoute: (() -> Unit)? = null,
     primaryAction: (@Composable () -> Unit)? = null,
-    tag: String = "home-hero-panel"
+    tag: String = "home-hero-panel",
+    showMetrics: Boolean = true
 ) {
     val colors = MaterialTheme.colorScheme
     val motion = marbleMotion()
@@ -351,19 +360,32 @@ internal fun MarbleHeroPanel(
                 onClick = onOpenRoute ?: { onMetricClick(HeroMetricKind.EXIT) }
             )
 
-            // ── Interlocking 2×2 Telemetry Bento Grid ─────────────────────────────────────────
-            HeroMetricGrid(
-                metrics = snapshot.metrics,
-                onStage = onStage,
-                onMetricClick = onMetricClick
-            )
+            // ── One seamless glass stats card (V283) ─────────────────────────────────────────
+            // Hidden only when the caller draws the same card below the Home connect pill
+            // (Hero-card style). The dock styles keep it here, inside the panel.
+            if (showMetrics) {
+                HeroMetricGrid(
+                    metrics = snapshot.metrics,
+                    onStage = onStage,
+                    onMetricClick = onMetricClick
+                )
+            }
 
             primaryAction?.invoke()
         }
     }
 }
 
-/** The four facts, two by two with interlocking bento corners. */
+/**
+ * MARBLE_ZEN_HOME_V283 — the four facts in one seamless glass card, separated by hairlines.
+ *
+ * V261 drew them as an interlocking 2×2 bento: four cells, each with its own background and its
+ * own corner, so the card read as four boxes that happened to touch. The brief asks for the
+ * opposite — one card, four readings, subtle dividers, no separate boxes. The container below is
+ * the only surface; the cells inside it paint no background of their own, and the only thing
+ * between two readings is a 1dp hairline at [MarbleWash.FAINT]. The divider count comes from
+ * [ZenHome.dividerCount], so the card cannot drift into drawing a border per reading.
+ */
 @Composable
 internal fun HeroMetricGrid(
     metrics: List<HeroMetric>,
@@ -371,52 +393,42 @@ internal fun HeroMetricGrid(
     onMetricClick: (HeroMetricKind) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val colors = MaterialTheme.colorScheme
+    val expectedDividers = ZenHome.dividerCount(metrics.size)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("home-hero-metrics"),
-        verticalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
+            .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
+            // One tonal step above the stage (V282's lift rule), drawn once for the whole card —
+            // never once per cell, which is what made four boxes out of one reading.
+            .background(colors.surfaceContainerHigh.copy(alpha = MarbleVeil.QUIET))
+            .background(onStage.copy(alpha = MarbleWash.FAINT))
+            .testTag("home-hero-metrics")
+            .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.INNER.dp)
     ) {
-        metrics.chunked(2).forEachIndexed { rowIndex, row ->
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Min),
-                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
-            ) {
-                row.forEachIndexed { colIndex, metric ->
-                    // MARBLE_ONE_LANGUAGE_V281 — the quadrant's one open corner and its three
-                    // anchor corners both come from the shape ladder now (22/10 dp matched no rung),
-                    // so the metric grid reads as the same family as the asymmetric containers.
-                    val outer = MarbleRadius.CARD.dp
-                    val inner = MarbleRadius.SM.dp
-                    val cellShape = when {
-                        rowIndex == 0 && colIndex == 0 -> RoundedCornerShape(
-                            topStart = outer, topEnd = inner, bottomStart = inner, bottomEnd = inner
-                        )
-                        rowIndex == 0 && colIndex == 1 -> RoundedCornerShape(
-                            topStart = inner, topEnd = outer, bottomStart = inner, bottomEnd = inner
-                        )
-                        rowIndex == 1 && colIndex == 0 -> RoundedCornerShape(
-                            topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = inner
-                        )
-                        else -> RoundedCornerShape(
-                            topStart = inner, topEnd = inner, bottomStart = inner, bottomEnd = outer
-                        )
-                    }
-                    HeroMetricCell(
-                        metric = metric,
-                        onStage = onStage,
-                        shape = cellShape,
-                        onClick = { onMetricClick(metric.kind) },
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            metrics.forEachIndexed { index, metric ->
+                if (index > 0 && index <= expectedDividers) {
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
+                            .width(1.dp)
                             .fillMaxHeight()
+                            .background(onStage.copy(alpha = MarbleWash.FAINT))
                     )
                 }
-                if (row.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
+                HeroMetricCell(
+                    metric = metric,
+                    onStage = onStage,
+                    onClick = { onMetricClick(metric.kind) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                )
             }
         }
     }
@@ -426,7 +438,6 @@ internal fun HeroMetricGrid(
 private fun HeroMetricCell(
     metric: HeroMetric,
     onStage: Color,
-    shape: RoundedCornerShape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -441,12 +452,6 @@ private fun HeroMetricCell(
         } else {
             onStage
         }
-    val motif = when (metric.kind) {
-        HeroMetricKind.PING -> MarbleExpressiveMotif.SUNNY
-        HeroMetricKind.JITTER -> MarbleExpressiveMotif.FAN
-        HeroMetricKind.UPTIME -> MarbleExpressiveMotif.FLOWER
-        HeroMetricKind.EXIT -> MarbleExpressiveMotif.CLOVER
-    }
     val numeric = metric.kind != HeroMetricKind.EXIT && metric.kind != HeroMetricKind.UPTIME
     val isMono = metric.kind == HeroMetricKind.EXIT || metric.kind == HeroMetricKind.UPTIME
     val label = when (metric.kind) {
@@ -456,53 +461,31 @@ private fun HeroMetricCell(
         HeroMetricKind.EXIT -> trx("Exit IP")
     }
 
-    // MARBLE_POLISH_V282 — the cell was `surface` at 38 % alpha over the stage's wash: a *hole* into
-    // whatever sits behind the hero, which on True-black is pure black and on light is a grey dent.
-    // It is one tonal step above the stage now, at the same wash the old stack ended on, so the four
-    // cells read as four raised readings instead of four cut-outs.
+    // MARBLE_ZEN_HOME_V283 — no background, no shape, no badge: the card above owns the only
+    // surface, and this cell is a reading inside it. The per-metric motif badge and the cell's
+    // own tonal plate are gone — four badges and four plates were four boxes, and the brief asks
+    // for one card with dividers. The label and the value are the whole cell.
     Column(
         modifier = modifier
-            .clip(shape)
-            .background(colors.surfaceContainerHigh.copy(alpha = MarbleVeil.QUIET))
-            .background(onStage.copy(alpha = MarbleWash.FAINT))
             .clickable(role = Role.Button, onClick = onClick)
             .testTag("home-hero-metric-${metric.kind.id}")
-            .padding(start = MarbleSpace.MD.dp, end = MarbleSpace.MD.dp, top = MarbleSpace.INNER.dp, bottom = MarbleSpace.INNER.dp),
+            .padding(horizontal = MarbleSpace.SM.dp, vertical = MarbleSpace.XS.dp),
         verticalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(12.dp)
-                    .clip(marbleExpressiveShape(motif))
-                    .background(accent.copy(alpha = MarbleWash.STRONG)),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(accent)
-                )
-            }
-            Text(
-                text = label,
-                color = onStage.copy(alpha = MarbleVeil.QUIET),
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = label,
+            color = onStage.copy(alpha = MarbleVeil.QUIET),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(
                     min = with(LocalDensity.current) {
-                        MaterialTheme.typography.headlineSmallEmphasized.lineHeight.toDp()
+                        MaterialTheme.typography.titleMedium.lineHeight.toDp()
                     }
                 ),
             contentAlignment = Alignment.CenterStart
@@ -532,7 +515,8 @@ private fun HeroMetricCell(
                                 fontFamily = marbleNumericFamily(metric.value + metric.unit)
                             )
                         } else {
-                            MaterialTheme.typography.headlineSmallEmphasized.copy(
+                            MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.SemiBold,
                                 fontFeatureSettings = "tnum"
                             )
                         },
