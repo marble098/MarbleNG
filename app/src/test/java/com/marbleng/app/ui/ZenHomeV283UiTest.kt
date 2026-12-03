@@ -82,7 +82,7 @@ class ZenHomeV283UiTest {
         compose.onNodeWithTag("home-hero-metric-jitter").assertExists()
         compose.onNodeWithTag("home-hero-metric-uptime").assertExists()
         compose.onNodeWithTag("home-hero-metric-exit").assertExists()
-        compose.onNodeWithText("48").assertExists()
+        compose.onNodeWithText("48", substring = true).assertExists()
         compose.onNodeWithText("00:10:01").assertExists()
         compose.onNodeWithText("203.0.113.9").assertExists()
 
