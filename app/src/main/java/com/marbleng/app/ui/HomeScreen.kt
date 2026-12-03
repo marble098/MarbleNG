@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.marbleng.app.AppRepository
@@ -61,6 +63,8 @@ import com.marbleng.app.model.HomePingAction
 import com.marbleng.app.model.HomeSection
 import com.marbleng.app.model.HomeStudio
 import com.marbleng.app.model.ProxyProfile
+import com.marbleng.app.model.ZenHome
+import com.marbleng.app.model.ZenUsageKind
 import com.marbleng.app.model.applyTo
 import com.marbleng.app.model.connectModeChipOf
 import com.marbleng.app.model.parseHomePingAction
@@ -74,6 +78,7 @@ import com.marbleng.app.ui.theme.MarbleVeil
 import com.marbleng.app.ui.theme.MarbleWash
 import com.marbleng.app.ui.theme.marbleMotion
 import com.marbleng.app.ui.theme.marbleNumericFamily
+import com.marbleng.app.ui.theme.onToneContainer
 import com.marbleng.app.ui.theme.panSpec
 import com.marbleng.app.ui.theme.settleSpec
 import com.marbleng.app.ui.theme.success
@@ -560,6 +565,11 @@ private fun HomeHeroStage(
     onOpenLogs: () -> Unit,
     onOpenRoute: () -> Unit
 ) {
+    // MARBLE_ZEN_HOME_V283 — one reading stack for all three connect styles. The Hero-card
+    // style draws its connect pill on Home, so the stats card sits *below* that pill (the
+    // brief's order) instead of inside the panel above it. The two dock styles keep the card
+    // inside the panel, where the dock — not Home — owns the connect control. Either way the
+    // four facts are the same single card; only its address changes.
     MarbleHeroPanel(
         snapshot = snapshot,
         motif = MarbleExpressiveMotif.CLOVER,
@@ -570,6 +580,7 @@ private fun HomeHeroStage(
         onOpenLogs = onOpenLogs,
         onOpenRoute = onOpenRoute,
         tag = if (connectInPanel) "home-hero-stage" else "home-calm-stage",
+        showMetrics = !connectInPanel,
         primaryAction = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -607,6 +618,16 @@ private fun HomeHeroStage(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = MarbleSpace.MD.dp)
+        )
+        // MARBLE_ZEN_HOME_V283 — the stats card, directly below the connect button. Same card
+        // the dock styles draw inside the panel, same ink (the panel's stage ink for this
+        // phase), same four targets — only the address is below the pill here.
+        val zenOnStage = MaterialTheme.colorScheme.onToneContainer(connectPhaseTone(phase))
+        HeroMetricGrid(
+            metrics = snapshot.metrics,
+            onStage = zenOnStage,
+            onMetricClick = onMetricClick,
+            modifier = Modifier.padding(top = MarbleSpace.MD.dp)
         )
     }
 }
@@ -864,7 +885,8 @@ private fun HomeRouteAndIdentityCard(
 }
 
 /**
- * MARBLE_HOME_DECLUTTER_V260 — the traffic block, as one graph and one line of readings.
+ * MARBLE_HOME_DECLUTTER_V260 + MARBLE_ZEN_HOME_V283 — the traffic block, as one compact graph
+ * and one line of readings.
  *
  * The previous card said the same four numbers twice. The sparkline carried a download figure and an
  * upload figure in its legend *and* drew them; under it, two 96dp tiles repeated those two figures in
@@ -876,6 +898,11 @@ private fun HomeRouteAndIdentityCard(
  * and every number it used to shout is now one row of readings underneath it: down, up, this session,
  * all time. Nothing was deleted from the page except the repetition; the SOCKS address stays, because
  * it is the one thing in this card a reader *acts* on.
+ *
+ * V283 makes the row what the brief asks for: one highly organized single row at the bottom, with
+ * hairline dividers instead of four separately-backgrounded tiles, under a 56dp Zen pulse
+ * ([ZenHome.GRAPH_HEIGHT_DP], `zen = true`) instead of the 104dp sparkline with its lens, peak
+ * and legends. The order comes from [ZenHome.usageOrder], so the row cannot drift from the model.
  */
 @Composable
 private fun HomeTelemetryCard(
@@ -903,45 +930,58 @@ private fun HomeTelemetryCard(
             downBps = downBps,
             upBps = upBps,
             active = live,
-            height = MarbleSpec.SPARKLINE_HEIGHT_DP.dp
+            height = ZenHome.GRAPH_HEIGHT_DP.dp,
+            zen = true
         )
 
-        // One row, four readings, equal weight: the graph above says *when*, this says *how much*.
+        // One row, four readings, equal weight, hairlines between them: the graph above says
+        // *when*, this says *how much*. The order and the labels come from ZenHome, so the row
+        // is the model's order, not a second list typed here.
+        val usageValues = mapOf(
+            ZenUsageKind.DOWN to faDigits(formatRate(downBps)),
+            ZenUsageKind.UP to faDigits(formatRate(upBps)),
+            ZenUsageKind.SESSION to faDigits(formatBytes(sessionBytes)),
+            ZenUsageKind.TOTAL to faDigits(formatBytes(totalBytes))
+        )
+        val usageLabels = mapOf(
+            ZenUsageKind.DOWN to strings.download,
+            ZenUsageKind.UP to strings.upload,
+            ZenUsageKind.SESSION to trx(ZenHome.usageLabelKey(ZenUsageKind.SESSION)),
+            ZenUsageKind.TOTAL to trx(ZenHome.usageLabelKey(ZenUsageKind.TOTAL))
+        )
+        val usageDividers = ZenHome.dividerCount(ZenHome.usageOrder().size)
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            HomeReading(
-                value = faDigits(formatRate(downBps)),
-                label = strings.download,
-                tint = colors.primary,
-                glyph = MarbleGlyph.DOWNLOAD,
-                modifier = Modifier.weight(1f)
-            )
-            HomeReading(
-                value = faDigits(formatRate(upBps)),
-                label = strings.upload,
-                tint = colors.tertiary,
-                glyph = MarbleGlyph.UPLOAD,
-                modifier = Modifier.weight(1f)
-            )
-            HomeReading(
-                value = faDigits(formatBytes(sessionBytes)),
-                label = trx("Session"),
-                tint = colors.secondary,
-                glyph = MarbleGlyph.LAYERS,
-                modifier = Modifier.weight(1f)
-            )
-            HomeReading(
-                value = faDigits(formatBytes(totalBytes)),
-                label = trx("Total"),
-                tint = colors.onSurfaceVariant,
-                glyph = MarbleGlyph.VAULT,
-                modifier = Modifier.weight(1f)
-            )
+            ZenHome.usageOrder().forEachIndexed { index, kind ->
+                if (index > 0 && index <= usageDividers) {
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(32.dp)
+                            .background(colors.outlineVariant.copy(alpha = MarbleWash.FAINT))
+                    )
+                }
+                HomeReading(
+                    value = usageValues[kind].orEmpty(),
+                    label = usageLabels[kind].orEmpty(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(IntrinsicSize.Min)
+                )
+            }
         }
 
         if (showSocks) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(colors.outlineVariant.copy(alpha = MarbleWash.FAINT))
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -992,29 +1032,28 @@ private fun HomeTelemetryCard(
 }
 
 /**
- * One reading in the traffic card's row: a small tonal glyph, the number, the word.
+ * One reading in the traffic card's single row: the number, the word. Nothing else.
  *
- * Deliberately *not* a tile. Four bordered tiles read as four destinations; four readings separated
- * by air read as one sentence — and this card is a reading, so nothing in it competes with the
- * connect control for attention.
+ * Deliberately *not* a tile, and (V283) no longer a wash either. Four bordered tiles read as
+ * four destinations; four washed tiles read as four destinations with tint. Four readings
+ * separated by hairlines read as one sentence — and this card is a reading, so nothing in it
+ * competes with the connect control for attention. The glyph is gone for the same reason the
+ * wash is: the label already says which reading it is, and a second mark beside it is the
+ * redundant element the Zen brief removes.
  */
 @Composable
 private fun HomeReading(
     value: String,
     label: String,
-    tint: Color,
-    glyph: MarbleGlyph,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
         modifier = modifier
-            .clip(marbleAsymmetricShape(prominent = false))
-            .background(tint.copy(alpha = MarbleWash.FAINT))
-            .padding(horizontal = MarbleSpace.INNER.dp, vertical = MarbleSpace.INNER.dp),
-        verticalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
+            .padding(horizontal = MarbleSpace.SM.dp, vertical = MarbleSpace.XS.dp),
+        verticalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        MarbleRowIcon(glyph = glyph, tint = tint, size = 24.dp, glyphSize = 14.dp)
         // MARBLE_POLISH_V282 — a rate is `faDigits("12.4 MB/s")` on a Persian page: Arabic-script
         // digits, an accented unit and a slash. The monospace face draws none of the first two, so
         // the number and its unit were assembled from two fonts. The resolver decides, per string.
@@ -1026,14 +1065,16 @@ private fun HomeReading(
                 fontFamily = marbleNumericFamily(value)
             ),
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
         Text(
             text = label,
             color = colors.onSurfaceVariant,
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }

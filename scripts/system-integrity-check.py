@@ -7331,6 +7331,31 @@ check(
     and '"No route yet" to "' in files["persianLexicon"],
 )
 
+# ---------------------------------------------------------------------------
+# MARBLE_ZEN_HOME_V283 — one glass stats card, one usage row, one compact pulse.
+# ---------------------------------------------------------------------------
+v283_model = read("app/src/main/java/com/marbleng/app/model/ZenHome.kt")
+v283_shell = read("app/src/main/java/com/marbleng/app/ui/MarbleExpressiveShell.kt")
+v283_doc = read("docs/ZEN_HOME_V283.md")
+v283_test = read("app/src/test/java/com/marbleng/app/model/ZenHomeV283Test.kt")
+v283_ui_test = read("app/src/test/java/com/marbleng/app/ui/ZenHomeV283UiTest.kt")
+
+check(
+    "V283 ZenHome contract, single stats card, compact graph, single usage row, and three styles",
+    "object ZenHome" in v283_model
+    and "const val GRAPH_HEIGHT_DP: Int = 56" in v283_model
+    and "showMetrics: Boolean = true" in v282_hero
+    and "ZenHome.dividerCount(" in v282_hero
+    and "zen: Boolean = false" in v283_shell
+    and "showMetrics = !connectInPanel" in files["homeScreen"]
+    and "ZenHome.GRAPH_HEIGHT_DP.dp" in files["homeScreen"]
+    and "ZenHome.usageOrder()" in files["homeScreen"]
+    and "MARBLE_ZEN_HOME_V283" in v283_doc
+    and "V283: `docs/ZEN_HOME_V283.md`" in files["readme"]
+    and "class ZenHomeV283Test" in v283_test
+    and "class ZenHomeV283UiTest" in v283_ui_test,
+)
+
 failed = [name for name, passed in checks if not passed]
 
 print("=== MarbleNG SYSTEM INTEGRITY ===")

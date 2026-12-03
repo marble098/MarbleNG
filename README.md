@@ -75,7 +75,17 @@ It focuses on real proxy verification, fast one-tap connection, fail-closed rout
 
 ## The expressive shell: one control, one decision
 
-**V282: `docs/POLISH_V282.md`** is the newest chapter — the reported visual defects, fixed at the
+**V283: `docs/ZEN_HOME_V283.md`** is the newest chapter — Home redesigned as a Zen, ultra-minimalist
+reading stack across all three connect-button styles (`Dock Island`, `Centre Morph`, and `Hero Card`).
+`HeroMetricGrid` replaces the four separate 2×2 bento boxes with a single glass card (`Ping`,
+`Jitter`, `Uptime`, `Exit IP`) separated by subtle `1.dp` hairline dividers; for `HERO_CARD`,
+`HomeHeroStage` places that card directly below `MarbleConnectPill` (`showMetrics = false` inside
+`MarbleHeroPanel`), while the dock styles keep it inside the panel. At the bottom,
+`MarbleTrafficSparkline` gains `zen = true` (a compact `56dp` pulse with no lens, peak label, or
+legends), and `HomeTelemetryCard` presents `Down`, `Up`, `Session`, and `Total` in one clean row
+with hairline dividers and no redundant badges or washes — all governed by `model/ZenHome.kt`.
+
+**V282: `docs/POLISH_V282.md`** — the reported visual defects, fixed at the
 place they were measured. Measuring is now where the reading is: the ping column of a row is a 48dp
 target that re-probes *that* node, an `⋯` no longer stands between the reader and a subscription's
 test (a 48dp target in each source card's reserved action column, and one in every group header that

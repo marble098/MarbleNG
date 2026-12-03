@@ -669,8 +669,14 @@ private enum class TrafficLens(val label: String) {
 private const val TRAFFIC_SAMPLE_MS = 1_000L
 
 /**
- * MARBLE_EXPRESSIVE_STUDIO_V252 — grid-free live throughput sparkline inside an asymmetric
- * Material 3 Expressive surface with a spring-morphing series lens capsule.
+ * MARBLE_EXPRESSIVE_STUDIO_V252 + MARBLE_ZEN_HOME_V283 — grid-free live throughput sparkline
+ * inside an asymmetric Material 3 Expressive surface with a spring-morphing series lens capsule.
+ *
+ * V283 adds [zen]: the same samples, the same canvas, without the lens, the peak or the legends.
+ * Zen is the clutter-free reading the brief asks for — a 56dp pulse under the numbers, not a card
+ * about traffic. The default (`zen = false`) keeps the V252 behaviour exactly, so every existing
+ * caller and test is untouched; Home's telemetry card passes `zen = true` with
+ * [com.marbleng.app.model.ZenHome.GRAPH_HEIGHT_DP].
  */
 @Composable
 fun MarbleTrafficSparkline(
@@ -678,7 +684,8 @@ fun MarbleTrafficSparkline(
     upBps: Long,
     active: Boolean,
     modifier: Modifier = Modifier,
-    height: Dp = 104.dp
+    height: Dp = 104.dp,
+    zen: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -715,7 +722,9 @@ fun MarbleTrafficSparkline(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)
     ) {
-        Row(
+        // MARBLE_ZEN_HOME_V283 — the lens, the peak and the legends are the clutter the Zen
+        // reading removes. They stay for the default caller; the Zen caller draws only the pulse.
+        if (!zen) Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -771,12 +780,19 @@ fun MarbleTrafficSparkline(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(height)
-                .clip(marbleAsymmetricShape(prominent = false, flipped = true))
-                .background(colors.surfaceContainer)
+        // MARBLE_ZEN_HOME_V283 — the Zen pulse is a reading, not a control: no lens to cycle,
+        // so no tap target either. The default caller keeps its tap-to-change-series behaviour.
+        val graphModifier = Modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(marbleAsymmetricShape(prominent = false, flipped = true))
+            .background(colors.surfaceContainer)
+        val interactiveGraphModifier = if (zen) {
+            graphModifier.semantics {
+                contentDescription = "Traffic graph"
+            }
+        } else {
+            graphModifier
                 .clickable(role = Role.Button) {
                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     lens = lens.next()
@@ -784,6 +800,9 @@ fun MarbleTrafficSparkline(
                 .semantics {
                     contentDescription = "Traffic graph — tap to change the series"
                 }
+        }
+        Box(
+            modifier = interactiveGraphModifier
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
@@ -791,8 +810,9 @@ fun MarbleTrafficSparkline(
                 if (w <= 0f || h <= 0f) return@Canvas
 
                 val hasLiveData = downSeries.size > 1 || upSeries.size > 1
-                val showDown = lens != TrafficLens.UP
-                val showUp = lens != TrafficLens.DOWN
+                // Zen always draws both series: there is no lens to hide one behind.
+                val showDown = zen || lens != TrafficLens.UP
+                val showUp = zen || lens != TrafficLens.DOWN
                 if (hasLiveData) {
                     if (showDown && downSeries.size > 1) {
                         drawSeries(
@@ -821,12 +841,16 @@ fun MarbleTrafficSparkline(
                         0.38f + 0.11f * kotlin.math.cos(i * 0.48).toFloat() +
                             0.03f * kotlin.math.sin(i * 0.31).toFloat()
                     }
+                    // Zen idle is quieter: the pulse before a connection is a whisper, not a
+                    // second graph. Same sine, one wash step down on each series.
+                    val idleDownAlpha = if (zen) MarbleWash.FAINT else MarbleWash.STRONG
+                    val idleUpAlpha = if (zen) MarbleWash.SOFT else MarbleWash.TINT
                     if (showDown) {
                         drawSeries(
                             values = idleDown,
                             width = w,
                             height = h,
-                            tone = downTone.copy(alpha = MarbleWash.STRONG),
+                            tone = downTone.copy(alpha = idleDownAlpha),
                             smooth = true
                         )
                     }
@@ -835,7 +859,7 @@ fun MarbleTrafficSparkline(
                             values = idleUp,
                             width = w,
                             height = h,
-                            tone = upTone.copy(alpha = MarbleWash.TINT),
+                            tone = upTone.copy(alpha = idleUpAlpha),
                             smooth = true
                         )
                     }
