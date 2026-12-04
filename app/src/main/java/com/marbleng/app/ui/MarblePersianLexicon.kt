@@ -3188,6 +3188,11 @@ private val FaFriendlyVoice: Map<String, String> = mapOf(
     "Measure the country of every server again" to
         "کشور همه سرورها رو دوباره اندازه بگیر",
     "All sources" to "همه منابع",
+    "Server list navigation" to "نحوه نمایش ساب‌ها",
+    "Dropdown menu" to "منوی بازشونده",
+    "Choose a subscription from a menu with plan details" to "ساب را از منو همراه با جزئیات حجم و اعتبار انتخاب کن",
+    "Horizontal strip" to "نوار افقی",
+    "Keep subscriptions side by side for quick switching" to "ساب‌ها کنار هم باشند تا سریع بینشان جابه‌جا شوی",
     "Wait until ping finishes before changing server" to
         "صبر کن تا تست پینگ تموم بشه، بعد سرور رو عوض کن",
 

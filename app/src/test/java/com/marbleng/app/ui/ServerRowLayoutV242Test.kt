@@ -8,6 +8,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -182,6 +184,24 @@ class ServerRowLayoutV242Test {
             .getUnclippedBoundsInRoot()
         assertEquals(idle.left, measured.left)
         assertEquals(idle.right, measured.right)
+    }
+
+    @Test
+    fun aMeasuredServerShowsItsJitterBesideThePing() {
+        setRow(
+            result = BenchmarkResult(
+                profileId = profile.id,
+                name = profile.name,
+                success = 100,
+                latencyMs = 120.0,
+                bytesPerSecond = 0.0,
+                score = 1.0,
+                jitterMs = 8.4,
+                sampleCount = 3
+            )
+        )
+        compose.onNodeWithTag("server-row-jitter-row-1", useUnmergedTree = true).assertExists()
+        compose.onAllNodesWithText("J 8 ms", useUnmergedTree = true).assertCountEquals(1)
     }
 
     @Test

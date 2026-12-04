@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
@@ -653,6 +654,8 @@ class BenchmarkEngine(
                 score = 0.0,
                 probeKind = kind,
                 jitterMs = result.jitterMs,
+                sampleCount = result.samples,
+                medianJitterMs = result.jitterMs,
                 p95LatencyMs = result.p95Ms,
                 lossPercent = result.lossPercent,
                 failureReason = result.failureReason.take(180)
@@ -668,14 +671,33 @@ class BenchmarkEngine(
                     settings = s
                 )
             )
-            ProbeMethod.URL_TEST -> asBenchmark(
-                RouteProbe.METHOD_URL_TEST,
-                RouteProbe.urlTest(
-                    profile = p,
-                    timeoutMs = directTimeoutMs,
-                    settings = s
-                )
-            )
+            ProbeMethod.URL_TEST -> {
+                // A single core URL-test gives latency but cannot produce jitter. Repeat the
+                // quick probe and derive jitter from adjacent successful readings just like the
+                // TCP and real-delay paths do.
+                val requested = PingBudget.jitterSamples(s.benchSamples)
+                val results = List(requested) {
+                    RouteProbe.urlTest(
+                        profile = p,
+                        timeoutMs = directTimeoutMs,
+                        settings = s
+                    )
+                }
+                val good = results.filter { it.successPercent > 0 && it.latencyMs.isFinite() && it.latencyMs > 0.0 }
+                if (good.isEmpty()) {
+                    asBenchmark(RouteProbe.METHOD_URL_TEST, results.first())
+                } else {
+                    val latencies = good.map { it.latencyMs }
+                    val sorted = latencies.sorted()
+                    val jitter = latencies.zipWithNext { a, b -> abs(a - b) }.average().takeIf { it.isFinite() } ?: 0.0
+                    asBenchmark(RouteProbe.METHOD_URL_TEST, good[good.size / 2]).copy(
+                        success = good.size * 100 / requested,
+                        latencyMs = sorted[sorted.size / 2],
+                        jitterMs = jitter,
+                        sampleCount = good.size
+                    )
+                }
+            }
             ProbeMethod.REAL_DELAY ->
                 error("REAL_DELAY is a native path and must never reach directResult")
         }

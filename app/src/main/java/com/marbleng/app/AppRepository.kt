@@ -5231,7 +5231,9 @@ private fun postToMain(block: () -> Unit) {
             val quickSettings = settings.copy(
                 benchMode = BenchMode.CUSTOM,
                 benchCandidates = representatives.size.coerceAtLeast(1),
-                benchSamples = settings.pingSampleCount(),
+                // Jitter needs a delta between successful samples; a one-sample ping can never
+                // report it. Always collect at least two quick probes in Test all/source runs.
+                benchSamples = PingBudget.jitterSamples(settings.pingSampleCount()),
                 benchTimeoutSec = PingBudget.timeoutSec(settings.pingTimeoutSec),
                 tcpPrecheckTimeoutMs = settings.tcpPrecheckTimeoutMs,
 
