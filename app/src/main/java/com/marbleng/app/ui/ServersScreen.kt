@@ -1800,7 +1800,7 @@ private fun ServersSourcePicker(
                     )
                     Text(
                         text = "${faDigits("${card.count}")} ${Tr.now.serversUnit}",
-                        color = if (active) colors.onPrimaryContainer.copy(alpha = 0.78f) else colors.onSurfaceVariant,
+                        color = if (active) colors.onPrimaryContainer.copy(alpha = MarbleVeil.QUIET) else colors.onSurfaceVariant,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1
                     )
