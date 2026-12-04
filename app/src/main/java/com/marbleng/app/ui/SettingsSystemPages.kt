@@ -217,6 +217,49 @@ fun SettingsSubscriptionsPage(
             }
         }
 
+        item(key = "server-source-navigation-setting") {
+            Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)) {
+                MarbleSectionHeader(title = trx("Server list navigation"))
+                MarbleCard {
+                    val pickerMode = if (s.serversSourcePickerMode == "rail") "rail" else "dropdown"
+                    listOf(
+                        "dropdown" to ("Dropdown menu" to "Choose a subscription from a menu with plan details"),
+                        "rail" to ("Horizontal strip" to "Keep subscriptions side by side for quick switching")
+                    ).forEach { (mode, copy) ->
+                        val selected = pickerMode == mode
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(MarbleRadius.TILE.dp))
+                                .background(if (selected) colors.primaryContainer else Color.Transparent)
+                                .clickable { repo.updateSettings(s.copy(serversSourcePickerMode = mode)) }
+                                .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
+                        ) {
+                            MarbleGlyphIcon(
+                                glyph = if (selected) MarbleGlyph.CHECK else MarbleGlyph.LAYERS,
+                                color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = trx(copy.first),
+                                    color = if (selected) colors.onPrimaryContainer else colors.onSurface,
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = trx(copy.second),
+                                    color = if (selected) colors.onPrimaryContainer.copy(alpha = MarbleVeil.QUIET) else colors.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         item(key = "sub-refresh-card") {
             Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp)) {
                 MarbleSectionHeader(title = trx("Automatic Updates"))

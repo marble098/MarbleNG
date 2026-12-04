@@ -24,6 +24,14 @@ class PingBudgetTest {
     }
 
     @Test
+    fun jitterMeasurementAlwaysCollectsAtLeastTwoSamples() {
+        assertEquals(2, PingBudget.jitterSamples(1))
+        assertEquals(2, PingBudget.jitterSamples(0))
+        assertEquals(3, PingBudget.jitterSamples(3))
+        assertEquals(PingBudget.SAMPLES_MAX, PingBudget.jitterSamples(400))
+    }
+
+    @Test
     fun tenSecondsPerServerIsAllowed() {
         assertEquals(10, PingBudget.timeoutSec(10))
         assertEquals(10_000, AppSettings(pingTimeoutSec = 10).pingTimeoutMs())

@@ -501,6 +501,8 @@ class AppStore(context: Context) {
         serversOnlyReachable = prefs.getBoolean("serversOnlyReachable", false),
         serversMaxPingMs = prefs.getInt("serversMaxPingMs", 0).coerceAtLeast(0),
         serversGroupByCountry = prefs.getBoolean("serversGroupByCountry", false),
+        serversSourcePickerMode = prefs.getString("serversSourcePickerMode", "dropdown")
+            ?.lowercase()?.takeIf { it == "rail" } ?: "dropdown",
 
         serversLayout = prefs.getString("serversLayout", ServerLayout.DEFAULT.id)
             ?: ServerLayout.DEFAULT.id,
@@ -881,6 +883,7 @@ class AppStore(context: Context) {
         .putBoolean("serversOnlyReachable", s.serversOnlyReachable)
         .putInt("serversMaxPingMs", s.serversMaxPingMs.coerceAtLeast(0))
         .putBoolean("serversGroupByCountry", s.serversGroupByCountry)
+        .putString("serversSourcePickerMode", s.serversSourcePickerMode.lowercase().takeIf { it == "rail" } ?: "dropdown")
         .putString("serversLayout", s.serversLayout)
         .putString("homePingGaugeAction", s.homePingGaugeAction)
         .putString("homePingChipAction", s.homePingChipAction)

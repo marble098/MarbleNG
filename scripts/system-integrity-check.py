@@ -4876,7 +4876,10 @@ check(
     and 'text = trx("Delete")' not in files["serversScreen"]
     # The word is still spoken, and the row is no longer a window onto what sits behind it.
     and "semantics { contentDescription = revealDescription }" in files["serversScreen"]
-    and ".background(colors.surface)" in files["serversScreen"]
+    # One opaque tonal fill replaces the old base-plus-wash stack; selected rows are no longer
+    # translucent windows onto a second card beneath them.
+    and "// One opaque tonal surface per server row" in files["serversScreen"]
+    and ".background(container)" in files["serversScreen"]
     # V246's reveal geometry is untouched: this removed a word, not a gesture.
     and "fun revealAlpha(progress: Float): Float" in files["serversDeck"]
     and "graphicsLayer { alpha = revealAlpha.value }" in files["serversScreen"],
@@ -7293,7 +7296,7 @@ check(
         in read("app/src/main/java/com/marbleng/app/ui/MarblePlanCards.kt")
     )
     # The selected row's slab was the raw light-theme secondary container at 38 %.
-    and "colors.primary.copy(alpha = MarbleWash.SOFT)" in files["serversScreen"]
+    and "lerp(colors.surfaceContainerLow, colors.primary, MarbleWash.SOFT)" in files["serversScreen"]
     and "colors.secondaryContainer.copy(alpha = MarbleVeil.GHOST)" not in files["serversScreen"]
     # The header's two badged controls used the same raw light token; they use the tone layer now.
     and "colors.tertiaryContainer" in files["serversScreen"]

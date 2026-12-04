@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -530,6 +532,18 @@ fun ServersScreen(
                             },
                             contentDescription = trx("Sort & Filter"),
                             onClick = { filterSheetOpen = true }
+                        )
+                    }
+                }
+
+                if (sourceCards.size > 1) {
+                    item(key = "servers-source-picker") {
+                        ServersSourcePicker(
+                            cards = sourceCards,
+                            selectedSourceId = repo.librarySourceFilter,
+                            mode = settings.serversSourcePickerMode,
+                            nowMs = nowMs,
+                            onSelect = repo::selectLibrarySource
                         )
                     }
                 }
@@ -1744,6 +1758,114 @@ private fun ServerFlagTile(
     }
 }
 
+/**
+ * Fast, persistent subscription navigation for the server library. The selected source is stored
+ * by AppRepository, so either presentation restores the same subscription on the next visit.
+ */
+@Composable
+private fun ServersSourcePicker(
+    cards: List<ServersLibraryCard>,
+    selectedSourceId: String,
+    mode: String,
+    nowMs: Long,
+    onSelect: (String) -> Unit
+) {
+    val colors = MaterialTheme.colorScheme
+    val selected = cards.firstOrNull { it.id == selectedSourceId } ?: cards.first()
+    if (mode.equals("rail", ignoreCase = true)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .testTag("servers-source-rail"),
+            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
+        ) {
+            cards.forEach { card ->
+                val active = card.id == selected.id
+                Column(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
+                        .background(if (active) colors.primaryContainer else colors.surfaceContainerHigh)
+                        .clickable(role = Role.Button) { onSelect(card.id) }
+                        .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp)
+                        .testTag("servers-source-option-${card.id}"),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = card.title,
+                        color = if (active) colors.onPrimaryContainer else colors.onSurface,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${faDigits("${card.count}")} ${Tr.now.serversUnit}",
+                        color = if (active) colors.onPrimaryContainer.copy(alpha = MarbleVeil.QUIET) else colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    } else {
+        var expanded by remember { mutableStateOf(false) }
+        Box {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
+                    .background(colors.surfaceContainerHigh)
+                    .clickable(role = Role.Button) { expanded = true }
+                    .testTag("servers-source-dropdown")
+                    .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = selected.title,
+                        color = colors.onSurface,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = libraryCardSubtitle(selected, nowMs),
+                        color = colors.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                MarbleGlyphIcon(glyph = MarbleGlyph.CHEVRON_DOWN, color = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                cards.forEach { card ->
+                    DropdownMenuItem(
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(card.title, style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    libraryCardSubtitle(card, nowMs),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = colors.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(card.id)
+                        },
+                        modifier = Modifier.testTag("servers-source-menu-${card.id}")
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** One library's quiet second line: how many servers, what the plan spent, and when it stops. */
 @Composable
 private fun libraryCardSubtitle(card: ServersLibraryCard, nowMs: Long): String {
@@ -2538,7 +2660,7 @@ internal fun ServerRowContent(
         // 38 % alpha, which on a dark or Amoled theme is a pale lavender wash behind dark text: a
         // selected row looked disabled rather than chosen. It is the primary tone washed instead,
         // which is the same "this one is picked" language the cards use.
-        selected || checked -> colors.primary.copy(alpha = MarbleWash.SOFT)
+        selected || checked -> lerp(colors.surfaceContainerLow, colors.primary, MarbleWash.SOFT)
         else -> colors.surfaceContainerLow
     }
     val accent = when {
@@ -2547,7 +2669,12 @@ internal fun ServerRowContent(
         else -> colors.onSurface
     }
     // Read in the composition: a semantics lambda is not a composable context.
-    val spokenPing = pingBadgeText(result, probeState)
+    val spokenPing = buildString {
+        append(pingBadgeText(result, probeState))
+        if (result != null && result.success > 0 && result.sampleCount >= 2 && result.jitterMs.isFinite()) {
+            append(" · ${trx("Jitter")} ${faDigits(result.jitterMs.roundToInt().toString())} ${trx("ms")}")
+        }
+    }
     val spokenAddress = "\u2068${profile.host}\u2069".takeIf { profile.host.isNotBlank() }
     val spokenActions = trx("Server actions")
     val rowShape = marbleSelectionMorphShape(
@@ -2561,8 +2688,8 @@ internal fun ServerRowContent(
             .testTag("server-row-${profile.id}")
             .heightIn(min = ServersDeck.ROW_MIN_HEIGHT_DP.dp)
             .clip(rowShape)
-            // MARBLE_CLEAN_ROW_V249 — opaque base of the page's own surface underneath tonal wash.
-            .background(colors.surface)
+            // One opaque tonal surface per server row; layering a base plus a translucent wash
+            // created the unwanted double-frame appearance on selected rows.
             .background(container)
             .combinedClickable(
                 role = Role.Button,
@@ -2741,37 +2868,51 @@ private fun ServerPingCell(
             ),
         contentAlignment = Alignment.CenterEnd
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .width(ServersDeck.PING_CAPSULE_WIDTH_DP.dp)
-                .heightIn(min = 32.dp)
+                .heightIn(min = if ((result?.sampleCount ?: 0) >= 2) 46.dp else 32.dp)
                 .clip(RoundedCornerShape(MarbleRadius.ROW_ICON.dp))
                 .background(tone.copy(alpha = MarbleWash.SOFT))
-                .padding(
-                    horizontal = MarbleSpace.ROW_GAP.dp,
-                    vertical = MarbleSpace.XS.dp
-                ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp)
+                .padding(horizontal = MarbleSpace.ROW_GAP.dp, vertical = MarbleSpace.XS.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.End
         ) {
-            if (measuring) {
-                MarbleWaveRing(size = MarbleMeasure.GLYPH_SM_DP.dp, color = tone)
-                MarbleSkeleton(
-                    modifier = Modifier.weight(1f),
-                    height = MarbleSpace.SM.dp,
-                    shape = CircleShape
-                )
-            } else {
-                PingBars(readout = readout, tone = tone)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.XS.dp)
+            ) {
+                if (measuring) {
+                    MarbleWaveRing(size = MarbleMeasure.GLYPH_SM_DP.dp, color = tone)
+                    MarbleSkeleton(
+                        modifier = Modifier.weight(1f),
+                        height = MarbleSpace.SM.dp,
+                        shape = CircleShape
+                    )
+                } else {
+                    PingBars(readout = readout, tone = tone)
+                    Text(
+                        text = text + unit,
+                        modifier = Modifier.weight(1f),
+                        color = tone,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        textAlign = TextAlign.End,
+                        maxLines = 1
+                    )
+                }
+            }
+            val jitterAvailable = result != null && result.success > 0 &&
+                result.sampleCount >= 2 && result.jitterMs.isFinite()
+            if (jitterAvailable) {
                 Text(
-                    text = text + unit,
-                    modifier = Modifier.weight(1f),
-                    color = tone,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    textAlign = TextAlign.End,
+                    text = "J ${faDigits(result!!.jitterMs.roundToInt().toString())} ${trx("ms")}",
+                    modifier = Modifier.testTag("server-row-jitter-${result.profileId}"),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1
                 )
             }

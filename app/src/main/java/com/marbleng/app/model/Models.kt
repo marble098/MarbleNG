@@ -748,6 +748,9 @@ object PingBudget {
 
     fun samples(value: Int): Int = value.coerceIn(SAMPLES_MIN, SAMPLES_MAX)
 
+    /** At least two successful observations are needed to estimate jitter. */
+    fun jitterSamples(value: Int): Int = maxOf(2, samples(value))
+
     fun concurrency(value: Int): Int = value.coerceIn(CONCURRENCY_MIN, CONCURRENCY_MAX)
 
     fun perServerBudgetMs(timeoutSec: Int, samples: Int, spacingMs: Long): Long {
@@ -1381,6 +1384,8 @@ data class AppSettings(
     val serversOnlyReachable: Boolean = false,
     val serversMaxPingMs: Int = 0,
     val serversGroupByCountry: Boolean = false,
+    /** Subscription navigation on the Servers page: `dropdown` or `rail`. */
+    val serversSourcePickerMode: String = "dropdown",
     val serversLayout: String = ServerLayout.DEFAULT.id,
 
     val subscriptionAutoRefresh: Boolean = true,
