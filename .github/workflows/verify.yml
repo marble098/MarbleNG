@@ -919,6 +919,23 @@ jobs:
       # output and no packaged APK, so the identical verdict is reachable here in the PR lane
       # instead of after ~4 minutes of native-core preparation in the release lane. The report
       # is archived even on failure so a reviewer can read the exact issue.
+      # MARBLE_FAILURE_VISIBLE_V285 — the compiler is the only judge this branch has, and a
+      # failed gradle step is otherwise readable only by downloading a 40 MB log. These
+      # annotations carry the first lines that matter, so the repair loop can read them from the
+      # checks API instead of guessing.
+      - name: Surface compiler and test failures as annotations
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          [ -s gradle-ci.log ] || { echo "::warning::gradle-ci.log is missing"; exit 0; }
+          emit=0
+          while IFS= read -r line; do
+            if [ "$emit" -ge 10 ]; then break; fi
+            echo "::error title=gradle::$line"
+            emit=$((emit + 1))
+          done < <(grep -nE "^e: |^w: .*error|AssertionError|expected:<|Compilation error|Unresolved reference|FAILED$|There were failing tests" gradle-ci.log | head -40)
+
       - name: Release lint vitals (what assembleRelease refuses to ship)
         shell: bash
         run: |
