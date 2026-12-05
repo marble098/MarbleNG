@@ -425,8 +425,10 @@ class SmartNotifier(
             }
         }
 
-        val notification = builder.build()
-        return promotedLiveUpdate(notification, state)
+        // MARBLE_DYNAMIC_ISLAND_V285 — this is the *drawn* path, for every release that cannot
+        // promote. The promotion request V284 wrapped around it is gone: a notification with a
+        // RemoteViews layout is never promotable, so the two live on separate branches above.
+        return builder.build()
     }
 
     /**

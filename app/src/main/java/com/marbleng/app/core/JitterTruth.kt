@@ -63,6 +63,9 @@ object JitterTruth {
     /** The same rule for the integer outcome lists the probe parsers produce (`-1` is a loss). */
     fun deltas(samples: IntArray): List<Double> = deltas(samples.map { it.toDouble() })
 
+    /** …and for the integer sample lists the council and the route windows hold. */
+    fun deltas(samples: List<Int>): List<Double> = deltas(samples.map { it.toDouble() })
+
     /**
      * The trimmed mean of [deltas], or [UNKNOWN_MS] while the chain is shorter than [minDeltas].
      *
