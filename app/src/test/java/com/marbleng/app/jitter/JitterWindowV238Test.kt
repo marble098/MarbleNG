@@ -35,33 +35,33 @@ class JitterWindowV238Test {
     }
 
     @Test
-    fun `the minimum of valid samples produces a verdict`() {
+    fun `jitter needs eight complete adjacent RTT deltas before it is ready`() {
         val window = JitterWindow()
-        repeat(JitterWindow.DEFAULT_MIN_SAMPLES) {
-            window.add(rttMs = 100.0, ok = true, cold = false)
-        }
-        val snapshot = window.summarize()
-        assertNotNull(snapshot)
-        assertEquals(JitterWindow.DEFAULT_MIN_SAMPLES, snapshot?.validSamples)
+        repeat(JitterWindow.DEFAULT_MIN_SAMPLES) { window.add(rttMs = 100.0) }
+        assertNull("eight RTTs produce only seven deltas", window.summarize())
+        window.add(rttMs = 100.0)
+        val snapshot = requireNotNull(window.summarize())
+        assertEquals(JitterWindow.DEFAULT_MIN_SAMPLES + 1, snapshot.validSamples)
+        assertEquals(JitterWindow.DEFAULT_MIN_SAMPLES, snapshot.jitterSamples)
     }
 
     @Test
     fun `cold samples count as attempts but stay out of the statistics`() {
         val window = JitterWindow()
         window.add(rttMs = 4_000.0, ok = true, cold = true)
-        repeat(JitterWindow.DEFAULT_MIN_SAMPLES) {
+        repeat(JitterWindow.DEFAULT_MIN_SAMPLES + 1) {
             window.add(rttMs = 100.0, ok = true, cold = false)
         }
         val snapshot = window.summarize()
         assertNotNull(snapshot)
         assertEquals(
             "the cold handshake is an attempt",
-            JitterWindow.DEFAULT_MIN_SAMPLES + 1,
+            JitterWindow.DEFAULT_MIN_SAMPLES + 2,
             snapshot?.samples
         )
         assertEquals(
             "but never a latency observation",
-            JitterWindow.DEFAULT_MIN_SAMPLES,
+            JitterWindow.DEFAULT_MIN_SAMPLES + 1,
             snapshot?.validSamples
         )
         assertTrue(
@@ -73,13 +73,13 @@ class JitterWindowV238Test {
     @Test
     fun `a failed probe is an attempt and feeds the loss percent`() {
         val window = JitterWindow()
-        repeat(8) { window.add(rttMs = 100.0, ok = true) }
+        repeat(JitterWindow.DEFAULT_MIN_SAMPLES + 1) { window.add(rttMs = 100.0, ok = true) }
         window.add(rttMs = 0.0, ok = false)
         val snapshot = window.summarize()
         assertNotNull(snapshot)
-        assertEquals(9, snapshot?.samples)
-        assertEquals("the failure is not a valid sample", 8, snapshot?.validSamples)
-        assertEquals(100.0 * 1.0 / 9.0, snapshot?.lossPercent ?: 0.0, 0.01)
+        assertEquals(JitterWindow.DEFAULT_MIN_SAMPLES + 2, snapshot?.samples)
+        assertEquals("the failure is not a valid sample", JitterWindow.DEFAULT_MIN_SAMPLES + 1, snapshot?.validSamples)
+        assertEquals(100.0 / (JitterWindow.DEFAULT_MIN_SAMPLES + 2), snapshot?.lossPercent ?: 0.0, 0.01)
     }
 
     @Test
@@ -98,7 +98,7 @@ class JitterWindowV238Test {
     fun `the cold flag breaks the jitter pairing chain`() {
         val window = JitterWindow()
         window.add(rttMs = 4_000.0, ok = true, cold = true)
-        repeat(JitterWindow.DEFAULT_MIN_SAMPLES) {
+        repeat(JitterWindow.DEFAULT_MIN_SAMPLES + 1) {
             window.add(rttMs = 100.0, ok = true, cold = false)
         }
         val snapshot = window.summarize()
@@ -110,17 +110,39 @@ class JitterWindowV238Test {
     }
 
     @Test
+    fun `jitter is the mean absolute adjacent RTT change in the current window`() {
+        val window = JitterWindow()
+        val values = listOf(100.0, 110.0, 90.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0)
+        values.forEach { window.add(rttMs = it) }
+        val snapshot = requireNotNull(window.summarize())
+        // Deltas are 10, 20, 10, 0, 0, 0, 0, 0; no slow-moving EWMA seed.
+        assertEquals(40.0 / 8.0, snapshot.jitterMs, 0.001)
+    }
+
+    @Test
+    fun `a lost sample breaks adjacency instead of bridging unrelated RTTs`() {
+        val window = JitterWindow()
+        repeat(4) { window.add(rttMs = 100.0) }
+        window.add(rttMs = 0.0, ok = false)
+        repeat(4) { window.add(rttMs = 200.0) }
+        val snapshot = requireNotNull(window.summarize(minSamples = 6))
+        assertEquals(0.0, snapshot.jitterMs, 0.001)
+    }
+
+    @Test
     fun `a custom minimum is honored`() {
         val window = JitterWindow()
         repeat(4) { window.add(rttMs = 100.0) }
         assertNull(window.summarize(minSamples = 8))
+        assertNull("four RTTs are only three deltas", window.summarize(minSamples = 4))
+        window.add(rttMs = 100.0)
         assertNotNull(window.summarize(minSamples = 4))
     }
 
     @Test
     fun `enough failures evict the valid samples and end the verdict`() {
         val window = JitterWindow()
-        repeat(8) { window.add(rttMs = 100.0, ok = true, cold = false) }
+        repeat(JitterWindow.DEFAULT_MIN_SAMPLES + 1) { window.add(rttMs = 100.0, ok = true, cold = false) }
         assertEquals(0.0, window.cumulativeLossPercent(), 0.001)
         // A full ring of failures pushes the eight valid samples out: the tunnel is down, and
         // the honest answer is "no measurement", not "a verdict with stale data".

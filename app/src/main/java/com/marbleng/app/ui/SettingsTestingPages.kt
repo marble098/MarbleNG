@@ -142,7 +142,7 @@ fun SettingsPingTestingPage(
                     MarbleSwitchRow(
                         title = trx("Custom Sweep Speed"),
                         subtitle = if (s.pingSpeedCustom) {
-                            "${PingSpeed.percent(s.pingSpeedPercent)}%"
+                            trx("Adjust the sweep pace below")
                         } else {
                             trx("Default fast pace")
                         },

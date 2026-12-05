@@ -2184,7 +2184,7 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
         )
         val link = LinkQualityEstimator.summarizeMarked(rolling, rollingCold)
             ?: return ActiveRouteQuality(0, 0)
-        return ActiveRouteQuality(link.medianRttMs, link.successes, link.ewmaJitterMs,
+        return ActiveRouteQuality(link.medianRttMs, link.successes, link.jitterMs,
             link.p95RttMs, link.lossPercent, link.spikePercent)
     }
 
@@ -2822,7 +2822,7 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
         probeCalmStreak = AdaptiveProbeCadence.nextStreak(
             calm = true,
             currentStreak = probeCalmStreak,
-            jitterMs = link.ewmaJitterMs,
+            jitterMs = link.jitterMs,
             lossPercent = link.lossPercent,
             successPercent = link.successPercent
         )
@@ -2994,7 +2994,7 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
                 )
                 val link = LinkQualityEstimator.summarizeMarked(outcomes, coldMask)
                     ?: return@synchronized intArrayOf(0, -1, 0, 0, outcomes.size, 0, 0)
-                intArrayOf(link.medianRttMs, link.ewmaJitterMs, link.successes, link.jitterSamples,
+                intArrayOf(link.medianRttMs, link.jitterMs, link.successes, link.jitterSamples,
                     link.attempts, link.successPercent, link.p90RttMs)
             }
 
@@ -3332,7 +3332,7 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
         val attemptCount = link.attempts
         val successPercent = link.successPercent
         val tailLatencyMs = link.p90RttMs
-        val jitterMs = link.ewmaJitterMs
+        val jitterMs = link.jitterMs
 
         val quality = ActiveRouteQuality(
             latencyMs = link.medianRttMs, samples = link.successes, jitterMs = jitterMs,

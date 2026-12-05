@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -101,6 +102,7 @@ import com.marbleng.app.core.pingBars
 import com.marbleng.app.core.pingReadout
 import com.marbleng.app.core.protocolChip
 import com.marbleng.app.model.BenchmarkResult
+import com.marbleng.app.model.HomeHeroStudio
 import com.marbleng.app.model.NodeSortMode
 import com.marbleng.app.model.PlanStatus
 import com.marbleng.app.model.ProbeState
@@ -479,7 +481,6 @@ fun ServersScreen(
                             repo = repo,
                             profile = activeRoute,
                             state = repo.state,
-                            livePingMs = repo.livePingMs,
                             onInspect = { onOpenDetail(activeRoute) },
                             onDisconnect = { repo.stopVpn() }
                         )
@@ -536,6 +537,7 @@ fun ServersScreen(
                     }
                 }
 
+                // One always-visible source control. The Sources sheet is now management-only.
                 if (sourceCards.size > 1) {
                     item(key = "servers-source-picker") {
                         ServersSourcePicker(
@@ -878,10 +880,6 @@ fun ServersScreen(
             scanning = repo.serverLocationScanning,
             located = repo.serverLocationSummary().first,
             total = allProfiles.size,
-            onSelect = { id ->
-                repo.selectLibrarySource(id)
-                librarySheetOpen = false
-            },
             onManageSubscription = { sub ->
                 librarySheetOpen = false
                 editSubscription = sub
@@ -1107,16 +1105,14 @@ private fun clearFilterChip(
  *
  * V243 drew the active tunnel as a card carrying five facts and a full-width Disconnect: the
  * loudest object on a page whose job is choosing the *next* server, and a second stop control
- * competing with the Home pill. The strip keeps the three facts the reader actually needs —
- * which route, where it is, and how fast it answers — plus one 48dp stop target, in the height
- * of a single row.
+ * competing with the Home pill. This strip keeps route identity and state plus one 48dp stop
+ * target. Live tunnel ping has one numeric home on Home; per-server test results stay in the list.
  */
 @Composable
 private fun ActiveServerCard(
     repo: AppRepository,
     profile: ProxyProfile,
     state: String,
-    livePingMs: Int,
     onInspect: () -> Unit,
     onDisconnect: () -> Unit
 ) {
@@ -1127,12 +1123,6 @@ private fun ActiveServerCard(
     val stage = if (connected) colors.successContainer else colors.tertiaryContainer
     val onStage = if (connected) colors.onSuccessContainer else colors.onTertiaryContainer
     val tone = if (connected) colors.success else colors.warning
-    val health = when {
-        !connected -> ServerHealth.UNTESTED
-        livePingMs <= 0 -> ServerHealth.UNTESTED
-        else -> serverHealthOf(livePingMs.toDouble(), true)
-    }
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -1197,10 +1187,6 @@ private fun ActiveServerCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            MarbleHealthPill(
-                health = health,
-                text = if (livePingMs > 0) faDigits("$livePingMs ms") else strings.pingIdleValue
-            )
             MarbleIconButton(
                 glyph = MarbleGlyph.STOP,
                 tint = colors.error,
@@ -1759,8 +1745,8 @@ private fun ServerFlagTile(
 }
 
 /**
- * Fast, persistent subscription navigation for the server library. The selected source is stored
- * by AppRepository, so either presentation restores the same subscription on the next visit.
+ * Compact source navigation on the Servers page. The source choice is persisted by AppRepository;
+ * the separate Sources sheet is for management and does not present another selection control.
  */
 @Composable
 private fun ServersSourcePicker(
@@ -1886,31 +1872,11 @@ private fun libraryCardSubtitle(card: ServersLibraryCard, nowMs: Long): String {
 }
 
 /**
- * MARBLE_SERVERS_SELECTOR_V282 — the source selector, redesigned as one compact card.
+ * The Sources manager: plan, health and source-specific actions, without a second selector.
  *
- * V244–V260 answered "which library am I looking at" three times: a horizontal rail (deleted), a
- * sheet with three summary pills, two stacked action buttons, a scan banner and one card per source
- * (each with a stripe, a flag cluster, a plan plate and its own overflow). Opening the sheet to
- * switch from *all servers* to *one subscription* meant scrolling a page inside a sheet to find a
- * row that then needed a second action to switch.
- *
- * The sheet is now a **selector**:
- *
- *  1. one header line — where the flags stand, and the two library-wide verbs (refresh, scan) as
- *     icon targets, never as a row of buttons above the list;
- *  2. **one choice strip**: every source as a pill wearing its count. One tap selects, a second tap
- *     on the *selected* pill opens that subscription's manager. "All sources" first, because it is
- *     where most visits start;
- *  3. **one detail card** for the selection — its name, its measured flags, its plan (quota bar and
- *     the day it stops) and the verbs that only make sense for *this* source: refresh it, ping it,
- *     manage it, add a server into it. A source with no subscription (all / manual) simply draws
- *     fewer rows instead of a different card;
- *  4. the add row at the bottom: a new subscription, or one server.
- *
- * Everything the old sheet could do is still reachable — nothing is deleted, only de-duplicated —
- * and the sheet's first screen is now the whole decision instead of the top third of it. The
- * per-source card list is gone: a list of libraries inside a sheet that *is* the library picker was
- * the same answer twice, and it is what made the sheet long.
+ * The page's compact dropdown is the only source-selection control. This sheet keeps the useful
+ * source cards, quota/expiry details, refresh and ping actions, subscription management, and add
+ * actions, but the cards themselves are informational/management surfaces rather than radio rows.
  */
 @Composable
 internal fun ServersLibrarySheet(
@@ -1920,7 +1886,6 @@ internal fun ServersLibrarySheet(
     scanning: Boolean,
     located: Int,
     total: Int,
-    onSelect: (String) -> Unit,
     onManageSubscription: (Subscription) -> Unit,
     onRefreshAll: () -> Unit,
     onScanFlags: () -> Unit,
@@ -1929,7 +1894,7 @@ internal fun ServersLibrarySheet(
     refreshingSources: Set<String> = emptySet(),
     onRefreshSource: ((String) -> Unit)? = null,
     onAddSubscription: ((String, String) -> Unit)? = null,
-    /** MARBLE_SERVERS_SELECTOR_V282 — measure the selection without connecting to it. */
+    /** Measure one source without connecting to it. */
     onPingSource: ((String) -> Unit)? = null,
     onAddServerToSource: ((String) -> Unit)? = null,
     /** True while *a* sweep is in flight anywhere; the sheet pairs it with what it started itself. */
@@ -1937,7 +1902,7 @@ internal fun ServersLibrarySheet(
 ) {
     MarbleBottomSheet(
         title = trx("Sources"),
-        subtitle = trx("Pick a library, refresh it, or scan its flags"),
+        subtitle = trx("Manage sources, refresh them, or scan their flags"),
         onDismiss = onDismiss,
         scrollable = true
     ) {
@@ -1948,7 +1913,6 @@ internal fun ServersLibrarySheet(
             scanning = scanning,
             located = located,
             total = total,
-            onSelect = onSelect,
             onManageSubscription = onManageSubscription,
             onRefreshAll = onRefreshAll,
             onScanFlags = onScanFlags,
@@ -1964,7 +1928,7 @@ internal fun ServersLibrarySheet(
 }
 
 /**
- * MARBLE_SERVERS_SELECTOR_V282 — the sheet's body, without the sheet.
+ * Sources manager body, without the sheet.
  *
  * Hoisted out of [ServersLibrarySheet] for the same reason the old one was: the layout tests draw the
  * body inside a fixed-width column, where a modal would cover the thing being measured.
@@ -1977,7 +1941,6 @@ internal fun ServersLibrarySheetContent(
     scanning: Boolean,
     located: Int,
     total: Int,
-    onSelect: (String) -> Unit,
     onManageSubscription: (Subscription) -> Unit,
     onRefreshAll: () -> Unit,
     onScanFlags: () -> Unit,
@@ -2011,7 +1974,7 @@ internal fun ServersLibrarySheetContent(
     val locatedLabel = "${faDigits("$located")} / ${faDigits("$total")} ${trx("located")}"
 
     Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.MD.dp)) {
-        // ── 1. One header line: the measurement, and the two library-wide verbs as targets ──────
+        // ── 1. One header line: scan progress and the two library-wide actions ─────────────────
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -2054,7 +2017,7 @@ internal fun ServersLibrarySheetContent(
             )
         }
 
-        // ── 2. The libraries, as cards that are choices ────────────────────────────────────────
+        // ── 2. The libraries, as management cards (the page picker owns source selection) ────
         //
         // This is where V282's first draft went wrong twice, and both corrections are worth naming:
         //
@@ -2063,10 +2026,9 @@ internal fun ServersLibrarySheetContent(
         //  - the strip had no card to hang the plan on, so the quota and the expiry day vanished from
         //    the sheet while the design's own tests still expected them.
         //
-        // One card per source, the card the tests already inflate, now carrying the card's *test*
-        // verb beside its overflow. One tap selects; the action column measures that subscription
-        // where it stands. Nothing on this list is behind a menu that did not have to be.
-        MarbleSectionHeader(title = trx("Choose a source"))
+        // One card per source, carrying its test action beside the manager overflow. The source
+        // picker lives on the page; these cards expose details and actions, not another selection.
+        MarbleSectionHeader(title = trx("Your libraries"))
         // The verbs are resolved into typed locals before the card sees them: a nested `?.let` that
         // returns a lambda is exactly the place where a nullable callable gets invoked by accident.
         val refreshVerb: ((String) -> Unit)? = onRefreshSource
@@ -2086,7 +2048,8 @@ internal fun ServersLibrarySheetContent(
             SourceLibraryCard(
                 card = card,
                 selected = card.id == selectedId,
-                onSelect = { onSelect(card.id) },
+                onSelect = {},
+                selectable = false,
                 onManage = onManageSubscription,
                 alternate = index % 2 == 1,
                 nowMs = nowMs,
@@ -2097,10 +2060,7 @@ internal fun ServersLibrarySheetContent(
             )
         }
 
-        // ── 3. One library-wide verb for the chosen source, in words ───────────────────────────
-        // The card already measures its own library; what a card cannot say is *where the next node
-        // goes*. One labelled button answers that for the selection, and it is the only control in
-        // the sheet that reads as a sentence rather than a target.
+        // ── 3. Add into the source currently selected on the page ─────────────────────────────
         val chosen = cards.firstOrNull { it.id == selectedId } ?: cards.firstOrNull()
         if (chosen != null && onAddServerToSource != null) {
             MarbleButton(
@@ -2206,6 +2166,7 @@ internal fun SourceLibraryCard(
     card: ServersLibraryCard,
     selected: Boolean,
     onSelect: () -> Unit,
+    selectable: Boolean = true,
     onManage: (Subscription) -> Unit,
     /**
      * MARBLE_SERVER_PLAN_CARDS_V260 — the card's place in the sheet, which decides the *tone step*
@@ -2280,12 +2241,12 @@ internal fun SourceLibraryCard(
             )
             .clip(cardShape)
             .background(container)
-            .clickable(role = Role.RadioButton) {
+            .then(if (selectable) Modifier.clickable(role = Role.RadioButton) {
                 haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                 onSelect()
-            }
+            } else Modifier)
             .semantics {
-                this.selected = selected
+                if (selectable) this.selected = selected
                 contentDescription = cardDescription
             }
             .padding(start = MarbleSpace.INNER.dp, end = MarbleSpace.XS.dp, top = MarbleSpace.MD.dp, bottom = MarbleSpace.MD.dp),
@@ -2471,6 +2432,13 @@ internal fun SourceLibraryCard(
     }
 }
 
+private fun BenchmarkResult?.hasReliableJitter(): Boolean {
+    if (this == null || !jitterMs.isFinite() || jitterMs < 0.0) return false
+    val requiredSuccessfulSamples = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
+    return sampleCount >= requiredSuccessfulSamples &&
+        sampleCount * success.coerceIn(0, 100) / 100.0 >= requiredSuccessfulSamples
+}
+
 @Composable
 private fun ServerRowItem(
     profile: ProxyProfile,
@@ -2496,6 +2464,10 @@ private fun ServerRowItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val dismissState = rememberSwipeToDismissBoxState()
+    val rowShape = marbleSelectionMorphShape(
+        selected = active || selected || checked,
+        rung = MarbleSelectionRung.CONTROL
+    )
 
     // MARBLE_PLAIN_VOICE_V246 — the "Delete" reveal lives *behind* the row, and the report saw it
     // through a selected row's translucent fill, right behind the ping column and the ⋯. It is now
@@ -2528,7 +2500,7 @@ private fun ServerRowItem(
         state = dismissState,
         // V244 — the row is its own rounded slab now, so the destructive reveal is clipped to
         // the same radius instead of showing square corners through it.
-        modifier = Modifier.clip(RoundedCornerShape(MarbleRadius.TILE.dp)),
+        modifier = Modifier.clip(rowShape),
         backgroundContent = {
             // V241/V243: the destructive reveal is a neutral tonal step with error ink.
             // MARBLE_CLEAN_ROW_V249: it is a glyph, not a sentence. The word that used to sit here
@@ -2576,7 +2548,8 @@ private fun ServerRowItem(
                 menuExpanded = menuExpanded,
                 onMenuExpandedChange = onMenuExpandedChange,
                 onMenuAction = onMenuAction,
-                onPing = onPing
+                onPing = onPing,
+                rowShape = rowShape
             )
         }
     }
@@ -2627,7 +2600,8 @@ internal fun ServerRowContent(
      * The capsule that carries the number is now the target that produces it: one tap anywhere on the
      * reading. Defaulted, because the layout tests draw the row without a page behind it.
      */
-    onPing: (() -> Unit)? = null
+    onPing: (() -> Unit)? = null,
+    rowShape: Shape? = null
 ) {
     val colors = MaterialTheme.colorScheme
     val strings = Tr.now
@@ -2671,13 +2645,13 @@ internal fun ServerRowContent(
     // Read in the composition: a semantics lambda is not a composable context.
     val spokenPing = buildString {
         append(pingBadgeText(result, probeState))
-        if (result != null && result.success > 0 && result.sampleCount >= 2 && result.jitterMs.isFinite()) {
-            append(" · ${trx("Jitter")} ${faDigits(result.jitterMs.roundToInt().toString())} ${trx("ms")}")
+        result?.takeIf { it.hasReliableJitter() }?.let { measured ->
+            append(" · ${trx("Jitter")} ${faDigits(measured.jitterMs.roundToInt().toString())} ${trx("ms")}")
         }
     }
     val spokenAddress = "\u2068${profile.host}\u2069".takeIf { profile.host.isNotBlank() }
     val spokenActions = trx("Server actions")
-    val rowShape = marbleSelectionMorphShape(
+    val contentShape = rowShape ?: marbleSelectionMorphShape(
         selected = active || selected || checked,
         rung = MarbleSelectionRung.CONTROL
     )
@@ -2687,7 +2661,7 @@ internal fun ServerRowContent(
             .fillMaxWidth()
             .testTag("server-row-${profile.id}")
             .heightIn(min = ServersDeck.ROW_MIN_HEIGHT_DP.dp)
-            .clip(rowShape)
+            .clip(contentShape)
             // One opaque tonal surface per server row; layering a base plus a translucent wash
             // created the unwanted double-frame appearance on selected rows.
             .background(container)
@@ -2905,8 +2879,7 @@ private fun ServerPingCell(
                     )
                 }
             }
-            val jitterAvailable = result != null && result.success > 0 &&
-                result.sampleCount >= 2 && result.jitterMs.isFinite()
+            val jitterAvailable = result.hasReliableJitter()
             if (jitterAvailable) {
                 Text(
                     text = "J ${faDigits(result!!.jitterMs.roundToInt().toString())} ${trx("ms")}",
@@ -3058,40 +3031,10 @@ private fun ServersFilterSheet(
             )
         }
 
-        // MARBLE_ONE_LANGUAGE_V281 — the plain sweep's home: one row that measures the source the
-        // page is filtered to without connecting to anything, and becomes the stop while it runs.
-        MarbleSectionHeader(title = trx("Ping controls"))
-        MarbleCard {
-            val sweeping = repo.probeActive || repo.probeCancelling
-            MarbleListItem(
-                title = if (sweeping) trx("Stop measuring") else trx("Measure every server"),
-                subtitle = trx("Ping this source"),
-                glyph = if (sweeping) MarbleGlyph.STOP else MarbleGlyph.GAUGE,
-                iconTint = if (sweeping) colors.error else colors.success,
-                showChevron = false,
-                enabled = !repo.busy,
-                onClick = {
-                    if (sweeping) {
-                        repo.cancelProbes()
-                    } else {
-                        repo.testSource(repo.librarySourceFilter)
-                    }
-                }
-            )
-        }
+        // Measurement belongs to the page's Test all action and the per-source cards in Sources.
+        // Flag scans live in Sources as well; repeating either verb here made the filter sheet a
+        // second, hidden action panel rather than a place to sort and narrow the list.
 
-        MarbleSectionHeader(title = trx("Server flags"))
-        MarbleCard {
-            MarbleListItem(
-                title = trx("Scan flags"),
-                subtitle = trx("Measure the country of every server again"),
-                glyph = MarbleGlyph.RADAR,
-                iconTint = colors.primary,
-                showChevron = false,
-                enabled = !repo.serverLocationScanning,
-                onClick = { repo.ensureServerLocations(force = true) }
-            )
-        }
     }
 }
 

@@ -926,7 +926,7 @@ class BenchmarkEngine(
                     transportType = ProtocolFingerprintAwareVerifier.transportTypeOf(p),
                     successPercent = success,
                     latencyMs = latency,
-                    jitterMs = (link?.ewmaJitterMs ?: 0.0).toDouble(),
+                    jitterMs = (link?.jitterMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
                     throughputBps = speed,
                     sawtoothConfidence = sawConfidence,
                     injectedResetSuspected = failureReason.contains("reset"),
@@ -938,7 +938,7 @@ class BenchmarkEngine(
         }
         return Measurement(
             success, latency, speed, udpSuccess,
-            (link?.ewmaJitterMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
+            (link?.jitterMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
             warmup, link?.successes ?: times.size, failureReason,
             link?.p90RttMs?.toDouble() ?: latency, link?.p95RttMs?.toDouble() ?: latency,
             (link?.medianIpdvMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,

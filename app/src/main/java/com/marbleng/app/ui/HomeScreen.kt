@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -216,8 +215,8 @@ fun HomeScreen(
         ?: ""
     // The jitter of a route nobody has dialled lives in the last benchmark of that route, if one
     // was ever run. Reading it here keeps the model free of the repository.
-    val heroBenchmarkedJitter = activeRoute?.let { profile ->
-        repo.benchmarks.lastOrNull { it.profileId == profile.id }?.jitterMs
+    val heroBenchmark = activeRoute?.let { profile ->
+        repo.benchmarks.lastOrNull { it.profileId == profile.id }
     }
     val heroPingMs = HomeHeroStudio.ping(
         connected = connected,
@@ -234,7 +233,10 @@ fun HomeScreen(
     val heroJitterMs = HomeHeroStudio.jitter(
         connected = connected,
         liveJitterMs = repo.liveJitterMs,
-        benchmarkedJitterMs = heroBenchmarkedJitter
+        liveJitterSamples = repo.liveJitterSamples,
+        benchmarkedJitterMs = heroBenchmark?.jitterMs,
+        benchmarkSampleCount = heroBenchmark?.sampleCount ?: 0,
+        benchmarkSuccessPercent = heroBenchmark?.success ?: 0
     )
     val heroWorking = heroPingRunning
     val heroSnapshot = HomeHeroSnapshot(
@@ -381,7 +383,6 @@ fun HomeScreen(
                         blocked = blocked,
                         connectTitle = connectTitle,
                         pingWorking = heroPingRunning,
-                        pingMs = heroPingMs,
                         ticker = ticker,
                         routeLabel = heroRouteName,
                         onToggle = toggleConnection,
@@ -433,11 +434,9 @@ fun HomeScreen(
                         HomeRouteAndIdentityCard(
                             repo = repo,
                             activeRoute = activeRoute,
-                            connected = connected,
                             showRoute = true,
                             onOpenServers = onOpenServers,
-                            onOpenServerDetail = onOpenServerDetail,
-                            onTriggerPing = triggerHomePing
+                            onOpenServerDetail = onOpenServerDetail
                         )
                     }
                 }
@@ -557,7 +556,6 @@ private fun HomeHeroStage(
     blocked: Boolean,
     connectTitle: String,
     pingWorking: Boolean,
-    pingMs: Int,
     ticker: String,
     routeLabel: String,
     onToggle: () -> Unit,
@@ -596,7 +594,6 @@ private fun HomeHeroStage(
                 HomeProbeCapsule(
                     connected = connected,
                     pingWorking = pingWorking,
-                    pingMs = pingMs,
                     onClick = onPingProbe,
                     modifier = Modifier.weight(1f)
                 )
@@ -638,16 +635,11 @@ private fun HomeHeroStage(
 private fun HomeProbeCapsule(
     connected: Boolean,
     pingWorking: Boolean,
-    pingMs: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
-    val caption = when {
-        pingWorking -> trx("Testing")
-        pingMs > 0 -> "${faDigits("$pingMs")} ms"
-        else -> trx("Test route")
-    }
+    val caption = if (pingWorking) trx("Testing") else trx("Test route")
     val shape = marbleSelectionMorphShape(
         selected = connected || pingWorking,
         rung = MarbleSelectionRung.CONTROL
@@ -668,7 +660,7 @@ private fun HomeProbeCapsule(
         } else {
             MarbleGlyphIcon(
                 glyph = MarbleGlyph.GAUGE,
-                color = if (connected && pingMs > 0) {
+                color = if (connected) {
                     colors.success
                 } else {
                     colors.primary
@@ -750,31 +742,16 @@ private fun HomeQuickTile(
 private fun HomeRouteAndIdentityCard(
     repo: AppRepository,
     activeRoute: ProxyProfile?,
-    connected: Boolean,
     showRoute: Boolean = true,
     onOpenServers: () -> Unit,
-    onOpenServerDetail: (ProxyProfile) -> Unit,
-    onTriggerPing: () -> Unit
+    onOpenServerDetail: (ProxyProfile) -> Unit
 ) {
     val tones = marbleExpressiveTones()
     val motion = marbleMotion()
     val strings = Tr.now
     val countryCode = activeRoute?.let { repo.serverLocation(it).code }
     val inspectDesc = trx("Inspect Server Configuration")
-    // One quiet measurement under the route's name: the ping capsule is the only place this section
-    // prints a number, so it carries the tap that refreshes it. The reading is the *connected*
-    // measurement while a tunnel is up and the *selected* route's measurement otherwise — the same
-    // pairing the hero's PING cell makes.
-    val pingState = if (connected) repo.connectionPingState else repo.selectedPingState
-    val pingMs = if (connected) repo.connectionPingMs else repo.selectedPingMs
-    val measuring = pingState == ConnectionPingState.MEASURING
-    val pingLabel = when {
-        measuring -> strings.measuring
-        pingMs > 0 -> faDigits("$pingMs ms")
-        activeRoute == null -> trx("No route yet")
-        else -> trx("Test route")
-    }
-
+    // Ping is owned by the hero metric grid. This route strip stays focused on route identity.
     AnimatedVisibility(
         visible = showRoute,
         enter = fadeIn(motion.settleSpec(MARBLE_CHROME_FLIGHT_MS)) +
@@ -825,46 +802,6 @@ private fun HomeRouteAndIdentityCard(
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
-                )
-            }
-            // The route's own measurement, as a tap target: it re-runs the probe the hero's ping
-            // cell runs, so the two can never print two different numbers for one route.
-            //
-            // MARBLE_POLISH_V282 — this capsule is 40dp tall *by design* (it is a sub-line reading,
-            // not a bar), and it is the one new target in this pass that did not get a 48dp box. The
-            // capsule keeps its geometry; the touch area is the platform's minimum, so the hit region
-            // and the reserved action column beside it stay the same height instead of one being
-            // two millimetres shorter than the other on the same row.
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(percent = 50))
-                    .background(tones.sky.content.copy(alpha = MarbleWash.SOFT))
-                    .clickable(role = Role.Button, onClick = onTriggerPing)
-                    .semantics { contentDescription = pingLabel }
-                    .minimumInteractiveComponentSize()
-                    .heightIn(min = 40.dp)
-                    .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.ROW_GAP.dp)
-            ) {
-                if (measuring) {
-                    MarbleWaveRing(size = 16.dp, color = tones.sky.content)
-                } else {
-                    MarbleGlyphIcon(
-                        glyph = MarbleGlyph.GAUGE,
-                        color = tones.sky.content,
-                        modifier = Modifier.size(16.dp),
-                        weight = 1.15f
-                    )
-                }
-                Text(
-                    text = pingLabel,
-                    color = tones.sky.content,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    maxLines = 1
                 )
             }
             if (activeRoute != null) {

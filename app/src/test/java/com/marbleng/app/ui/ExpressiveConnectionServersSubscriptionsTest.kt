@@ -335,7 +335,6 @@ class ExpressiveConnectionServersSubscriptionsTest {
                                 scanning = false,
                                 located = 4,
                                 total = 4,
-                                onSelect = {},
                                 onManageSubscription = {},
                                 onRefreshAll = {},
                                 onScanFlags = {},

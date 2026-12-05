@@ -19,6 +19,7 @@ class LinkQualityEstimatorTest {
         )
         assertEquals(2, result.jitterSamples)
         assertEquals(20, result.meanIpdvMs)
+        assertEquals("display jitter follows the same window mean", 20, result.jitterMs)
         assertEquals(80, result.successPercent)
         assertTrue(result.successLowerBoundPercent in 0..result.successPercent)
     }

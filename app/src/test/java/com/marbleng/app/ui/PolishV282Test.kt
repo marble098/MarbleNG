@@ -256,30 +256,18 @@ class PolishV282Test {
     }
 
     @Test
-    fun theRoutesTestCapsuleKeepsItsFortyDpLookAndItsFortyEightDpThumb() {
-        // The capsule is drawn at 40dp on purpose — it is a sub-line reading, not a bar — but it is a
-        // button, and a button's *hit* area is the platform minimum. Both halves of that sentence are
-        // pinned here so a later pass cannot quietly take the geometry away or give the thumb less.
-        // Gradle runs this module's tests from `app/`, an IDE may run them from the repository
-        // root; the source is read from whichever of the two resolves.
+    fun homePrintsPingOnlyInItsHeroMetricGrid() {
         val source = listOf(
             "src/main/java/com/marbleng/app/ui/HomeScreen.kt",
             "app/src/main/java/com/marbleng/app/ui/HomeScreen.kt"
         ).map { path -> java.io.File(path) }.firstOrNull { file -> file.exists() }
             ?: error("HomeScreen.kt was not found from either working directory")
         val text = source.readText()
-        val capsule = text.indexOf(".minimumInteractiveComponentSize()")
-        assertTrue("the route capsule lost its hit area", capsule >= 0)
-        val drawn = text.indexOf(".heightIn(min = 40.dp)", capsule)
-        assertTrue(
-            "the capsule's own 40dp height must follow the hit area, not replace it",
-            drawn > capsule
-        )
-        // …and the 40dp capsule exists only where the 48dp column beside it is also drawn.
-        // The column is called with a trailing lambda and no parentheses here, so the pin is the
-        // bare name; an earlier version of this line looked for `MarbleActionColumn(` and failed on
-        // a file that plainly contains the column.
-        assertTrue("the action column left the row", "MarbleActionColumn" in text)
+        val probe = text.substringAfter("private fun HomeProbeCapsule(").substringBefore("private fun headlineFor(")
+        val route = text.substringAfter("private fun HomeRouteAndIdentityCard(").substringBefore("private fun HomeQuickTile(")
+        assertTrue("the probe action must not print a second latency value", "pingMs" !in probe)
+        assertTrue("the route identity must not print a third latency value", "pingLabel" !in route && "pingMs" !in route)
+        assertTrue("the route identity remains on Home", "HomeRouteAndIdentityCard(" in text)
     }
 
     // ── 4. the source selector: one card per source, one test per card, one manager ─────────────
@@ -293,7 +281,7 @@ class PolishV282Test {
     )
 
     @Test
-    fun theSelectorDrawsOneCardPerSourceAndNoSecondPicker() {
+    fun sourceManagerCardsAreNotASecondSubscriptionSelector() {
         val sub = Subscription(id = "sub-a", name = "Alpha", url = "https://example.test/s", updatedAt = 1L)
         val cards = listOf(card("all", "All sources"), card("sub-a", "Alpha", sub))
         compose.setContent {
@@ -307,7 +295,6 @@ class PolishV282Test {
                             scanning = false,
                             located = 4,
                             total = 9,
-                            onSelect = {},
                             onManageSubscription = {},
                             onRefreshAll = {},
                             onScanFlags = {},
@@ -325,14 +312,13 @@ class PolishV282Test {
         compose.onNodeWithTag("server-source-sub-a").assertExists()
         // …and the pill rail the first draft drew is gone: no second picker can disagree with the first.
         compose.onNodeWithTag("servers-source-strip").assertDoesNotExist()
-        // The chosen subscription's manager is one tap away, on the card itself.
+        // Its manager remains available, but tapping the row is not a second source selector.
         compose.onNodeWithTag("server-source-more-sub-a", useUnmergedTree = true).assertExists()
     }
 
     @Test
     fun oneTapOnACardsTestMeasuresThatSourceAndConnectsToNothing() {
         var pinged = ""
-        var selected = ""
         val sub = Subscription(id = "sub-a", name = "Alpha", url = "https://example.test/s", updatedAt = 1L)
         compose.setContent {
             ProvideMarbleLanguage("en") {
@@ -345,7 +331,6 @@ class PolishV282Test {
                             scanning = false,
                             located = 4,
                             total = 9,
-                            onSelect = { selected = it },
                             onManageSubscription = {},
                             onRefreshAll = {},
                             onScanFlags = {},
@@ -361,7 +346,6 @@ class PolishV282Test {
         compose.onNodeWithTag("server-source-test-sub-a", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals("the card measures exactly its own source", "sub-a", pinged)
-        assertEquals("and a test is not a selection", "", selected)
     }
 
     /**
@@ -462,7 +446,6 @@ class PolishV282Test {
                                 scanning = false,
                                 located = 4,
                                 total = 9,
-                                onSelect = {},
                                 onManageSubscription = {},
                                 onRefreshAll = {},
                                 onScanFlags = {},

@@ -1,5 +1,7 @@
 package com.marbleng.app.ui
 
+import com.marbleng.app.jitter.JitterWindow
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,7 +79,7 @@ fun SettingsSmartJitterPage(
                         ) {
                             LiveStat(
                                 label = trx("Jitter"),
-                                value = if (live.samples > 0) faDigits("${live.jitterMs.toInt()}") + " " + trx("ms") else "—"
+                                value = if (live.jitterMs >= 0.0 && live.jitterSamples >= JitterWindow.DEFAULT_MIN_SAMPLES) faDigits("${live.jitterMs.toInt()}") + " " + trx("ms") else "—"
                             )
                             LiveStat(
                                 label = trx("Mean RTT"),

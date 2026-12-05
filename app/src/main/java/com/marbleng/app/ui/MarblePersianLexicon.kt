@@ -2089,6 +2089,7 @@ private val FaLexicon: Map<String, String> = mapOf(
     "Test all" to "تست همه",
     "Stop measuring" to "توقف اندازه‌گیری",
     "Measure and connect to the fastest" to "اندازه‌گیری و اتصال به سریع‌ترین",
+    "Your libraries" to "کتابخانه‌های شما",
     "Choose a source" to "انتخاب یک منبع",
     "Test source" to "تست این منبع",
     "Measured by the flag sweep" to "اندازه‌گیری‌شده با جاروب پرچم‌ها",
@@ -2625,6 +2626,7 @@ private val FaLexicon: Map<String, String> = mapOf(
     "Subscriptions & Auto-Refresh" to "اشتراک‌ها و به‌روزرسانی خودکار",
     "Sweep Current Subscription Group" to "پیمایش گروه اشتراک فعلی",
     "Sweep Entire Server Library" to "پیمایش کل کتابخانه سرورها",
+    "Adjust the sweep pace below" to "سرعت آزمون‌ها را در پایین تنظیم کنید",
     "Sweep Pace" to "سرعت پیمایش",
     "Swipe horizontally across the pill track to connect or disconnect" to "روی نوار گرد انگشتت رو بکش تا وصل یا قطع بشی",
     "Switch Hysteresis Margin" to "حاشیه حساسیت تعویض",
@@ -3181,6 +3183,8 @@ private val FaFriendlyVoice: Map<String, String> = mapOf(
     "located" to "با پرچم",
     "Refresh all" to "همه رو تازه کن",
     "Latency ceiling" to "سقف تأخیر",
+    "Manage sources, refresh them, or scan their flags" to
+        "منابع را مدیریت کنید، به‌روز کنید یا پرچم‌هایشان را بررسی کنید",
     "Pick a library, refresh it, or scan its flags" to
         "یک کتابخانه انتخاب کن، تازه‌اش کن یا پرچم‌هاش رو اسکن کن",
     "Order the list, narrow it, or regroup it by country" to

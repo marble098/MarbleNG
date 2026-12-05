@@ -67,16 +67,34 @@ object HomeHeroStudio {
     /**
      * The jitter a reader is shown.
      *
-     * The live jitter only exists while connected — it is the standard deviation of the live RTT
-     * samples. Before that the hero falls back to the *last benchmark of the selected route*, which is
-     * the only measurement the app has, and returns -1 when there is none so the tile can print a dash
+     * The live jitter only exists while connected — it is the mean absolute change between adjacent
+     * valid RTT samples in a warmed window. Before that the hero falls back to the *last benchmark
+     * of the selected route*, the only measurement available before connection. It returns -1
+     * when there is none so the tile can print a dash
      * instead of a confident zero.
      */
-    fun jitter(connected: Boolean, liveJitterMs: Int, benchmarkedJitterMs: Double?): Int = when {
-        connected && liveJitterMs > 0 -> liveJitterMs
-        benchmarkedJitterMs != null && benchmarkedJitterMs >= 0.0 -> benchmarkedJitterMs.toInt()
+    fun jitter(
+        connected: Boolean,
+        liveJitterMs: Int,
+        benchmarkedJitterMs: Double?,
+        liveJitterSamples: Int = 0,
+        benchmarkSampleCount: Int = 0,
+        benchmarkSuccessPercent: Int = 100
+    ): Int = when {
+        // Never show a stale offline benchmark as if it described the live tunnel. Eight observed
+        // inter-probe deltas are the warm-up floor used by the live jitter reducer.
+        connected && liveJitterSamples >= MIN_LIVE_JITTER_SAMPLES && liveJitterMs >= 0 -> liveJitterMs
+        connected -> -1
+        benchmarkSampleCount >= MIN_BENCHMARK_JITTER_SAMPLES &&
+            benchmarkSampleCount * benchmarkSuccessPercent.coerceIn(0, 100) / 100.0 >=
+                MIN_BENCHMARK_JITTER_SAMPLES &&
+            benchmarkedJitterMs != null && benchmarkedJitterMs.isFinite() && benchmarkedJitterMs >= 0.0 ->
+            benchmarkedJitterMs.toInt()
         else -> -1
     }
+
+    const val MIN_LIVE_JITTER_SAMPLES: Int = 8
+    const val MIN_BENCHMARK_JITTER_SAMPLES: Int = 3
 
     /** The band a latency falls in. `null` means "no measurement", which is not the same as slow. */
     fun pingTone(pingMs: Int): HeroTone? = when {

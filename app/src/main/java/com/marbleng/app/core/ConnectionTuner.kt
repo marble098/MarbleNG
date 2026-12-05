@@ -333,7 +333,7 @@ class ConnectionTuner(
         val q = LinkQualityEstimator.summarize(outcomes)
         return TuningTrial(plan.methodId, plan.label, q?.successPercent ?: 0,
             q?.medianRttMs?.toDouble() ?: DEAD_LATENCY, bytesPerSecond, 0.0,
-            (q?.ewmaJitterMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
+            (q?.jitterMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
             q?.p95RttMs?.toDouble() ?: 0.0,
             (q?.p95IpdvMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
             q?.lossPercent?.toDouble() ?: 100.0, q?.spikePercent?.toDouble() ?: 0.0)
