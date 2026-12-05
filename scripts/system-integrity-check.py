@@ -4379,8 +4379,11 @@ check(
     and "LibraryCardTile(" not in files["serversScreen"]
     and "val sourceCards = libraryCards(" in files["serversScreen"]
     and "repo.selectLibrarySource(" in files["serversScreen"]
-    and 'contentDescription = trx("Manage sources")' in files["serversScreen"]
-    and "onClick = { librarySheetOpen = true }" in files["serversScreen"]
+    # MARBLE_ONE_SOURCE_SELECTOR_V285 — the door to that sheet is inside the one selector row, so
+    # the header keeps only Add. The rule (a library is chosen in one place) is unchanged; only the
+    # widget that opens management moved.
+    and 'testTag("servers-source-manage")' in files["serversScreen"]
+    and "onManage = { librarySheetOpen = true }" in files["serversScreen"]
     # MARBLE_SERVERS_SELECTOR_V282 — the sheet is a *selector* now (a choice strip plus one detail
     # card), and Auto-Select moved from a lone circular target beside the search field to the
     # long-press of the labelled Test-all pill. The rule this invariant defends is unchanged: a
@@ -5156,6 +5159,9 @@ check(
     'if (selectedId != "all") LazyRow(' not in files["serversScreen"]
     and 'contentDescription = trx("Manage sources")' in files["serversScreen"]
     and "librarySheetOpen = true" in files["serversScreen"]
+    # MARBLE_ONE_SOURCE_SELECTOR_V285 — and only one control wears that label: the picker's own
+    # manage button, never a header badge beside it.
+    and files["serversScreen"].count('contentDescription = trx("Manage sources")') == 1
     # MARBLE_SERVERS_SELECTOR_V282 — the sweep control is the labelled Test-all pill; the polygon
     # that used to carry it alone (`servers-auto-select`) is gone, and its verb is the pill's hold.
     and 'testTag("servers-test-all")' in files["serversScreen"]
@@ -7368,24 +7374,22 @@ v284_home_model = read("app/src/main/java/com/marbleng/app/model/HomeHero.kt")
 v284_active_card = files["serversScreen"].split("private fun ActiveServerCard(", 1)[1].split("/** The multi-select roster", 1)[0]
 v284_testing = read("app/src/main/java/com/marbleng/app/ui/SettingsTestingPages.kt")
 check(
-    "V284 native Live Updates, one selector, one Home ping and warmed-window jitter are pinned",
-    "Notification.ProgressStyle().setProgress(progress)" in v284_notifier
-    and ".setCategory(Notification.CATEGORY_PROGRESS)" in v284_notifier
-    and ".setRequestPromotedOngoing(true)" in v284_notifier
-    and "Build.VERSION.SDK_INT < 36" in v284_notifier
-    and 'item(key = "servers-source-picker")' in files["serversScreen"]
+    "V284 one selector, one Home ping and a warmed-window jitter — the surviving contract",
+    # MARBLE_ANDROID_LIVE_UPDATES_AND_UI_REPAIR_V284 — the notification and the row-shape pins of
+    # this pass were *replaced* by V285 (the promoted card needs a different builder, and the row
+    # lost its morph altogether). What V284 established and still holds is kept here; the new
+    # implementation is pinned by the V285 check below.
+    'item(key = "servers-source-picker")' in files["serversScreen"]
     and "selectable = false," in files["serversScreen"]
     and 'trx("Ping controls")' not in files["serversScreen"]
-    and "rowShape = rowShape" in files["serversScreen"]
-    and "modifier = Modifier.clip(rowShape)" in files["serversScreen"]
     and "val deltas = entries.zipWithNext()" in files["jitterWindow"]
-    and "deltas.average().takeIf { it.isFinite() } ?: 0.0" in files["jitterWindow"]
+    and "JitterTruth.aggregate(" in files["jitterWindow"]
     and "liveJitterSamples >= MIN_LIVE_JITTER_SAMPLES" in v284_home_model
     and "livePingMs" not in v284_active_card
     and "MarbleHealthPill(" not in v284_active_card
     and "Adjust the sweep pace below" in v284_testing
     and '"${PingSpeed.percent(s.pingSpeedPercent)}%"' not in v284_testing.split('MarbleSwitchRow(', 1)[1].split('if (s.pingSpeedCustom)', 1)[0]
-    and "jitter is the mean absolute adjacent RTT change in the current window" in v284_test
+    and "jitter is the trimmed mean of adjacent RTT changes in the current window" in v284_test
     and "a lost sample breaks adjacency instead of bridging unrelated RTTs" in v284_test
     and "jitterUsesWarmLiveSamplesAndNeverShowsAStaleOfflineValue" in v284_home_test
     and "docs/ANDROID_LIVE_UPDATES_AND_UI_REPAIR_V284.md" in files["readme"]
@@ -7394,6 +7398,105 @@ check(
     and "سبزشدن" in read("AGENTS.md"),
 )
 
+
+# ---------------------------------------------------------------------------
+# MARBLE_DYNAMIC_ISLAND_AND_ONE_SELECTOR_V285 — the live status reaches Android's own surface,
+# the Servers page has one selector, a row has one frame, and jitter has one definition.
+# ---------------------------------------------------------------------------
+v285_doc = read("docs/LIVE_ISLAND_AND_ONE_SELECTOR_V285.md")
+v285_live = read("app/src/main/java/com/marbleng/app/core/MarbleLiveUpdate.kt")
+v285_jitter = read("app/src/main/java/com/marbleng/app/core/JitterTruth.kt")
+v285_changelog = read("CHANGELOG.md")
+v285_probe = read("app/src/main/java/com/marbleng/app/core/RouteProbe.kt")
+v285_estimator = read("app/src/main/java/com/marbleng/app/core/LinkQualityEstimator.kt")
+v285_wings = read("app/src/main/java/com/marbleng/app/ui/MarbleDockWings.kt")
+v285_live_test = read("app/src/test/java/com/marbleng/app/core/MarbleLiveUpdateV285Test.kt")
+v285_jitter_test = read("app/src/test/java/com/marbleng/app/core/JitterTruthV285Test.kt")
+v285_ui_test = read("app/src/test/java/com/marbleng/app/ui/DynamicIslandAndOneSelectorV285Test.kt")
+v285_header = files["serversScreen"].split('item(key = "servers-header")', 1)[1].split(
+    "// V244 — the live route is the first answer", 1
+)[0]
+v285_island = v285_wings.split("internal fun MarbleConnectionIslandCapsule(", 1)[1].split(
+    "MARBLE_STEADY_CONNECT_V264 — Style A's right wing", 1
+)[0]
+v285_promoted = v284_notifier.split("private fun liveUpdateNotification(", 1)[1].split(
+    "The legacy entry point", 1
+)[0]
+
+check(
+    "V285 the ongoing tunnel is a promoted Live Update with no custom view",
+    # The three conditions V284's attempt missed: a promotion ask, the manifest permission, and no
+    # RemoteViews in the promoted notification (a custom content view disqualifies it silently).
+    ".setRequestPromotedOngoing(true)" in v285_promoted
+    and ".setShortCriticalText(" in v285_promoted
+    and "NotificationCompat.ProgressStyle()" in v285_promoted
+    and "CATEGORY_PROGRESS" in v285_promoted
+    and "MarbleLiveUpdate.isSupported(Build.VERSION.SDK_INT)" in v284_notifier
+    and "setCustomContentView(" not in v285_promoted
+    and "DecoratedCustomViewStyle" not in v285_promoted
+    and "android.permission.POST_PROMOTED_NOTIFICATIONS" in files["manifest"]
+    and "MARBLE_DYNAMIC_ISLAND_V285" in v285_live
+    and "const val CHIP_MAX_CHARS: Int = 7" in v285_live
+    and "const val MIN_API: Int = 36" in v285_live
+    and "fun progress(status: ConnectionStatus, pingMs: Int = 0): Reading" in v285_live
+    and "class MarbleLiveUpdateV285Test" in v285_live_test,
+)
+
+check(
+    "V285 one source selector, one row frame and one jitter rule",
+    # The header keeps Add and nothing that looks like a second source control.
+    "AddServerPill(onClick = onOpenAddSheet)" in files["serversScreen"]
+    and "MarbleGlyph.LAYERS" not in v285_header
+    and '\"Manage sources\"' not in v285_header
+    and files["serversScreen"].count('contentDescription = trx("Manage sources")') == 1
+    and 'testTag("servers-source-manage")' in files["serversScreen"]
+    and "onManage: () -> Unit" in files["serversScreen"]
+    # One fixed corner per row, shared with the swipe reveal; a tap changes tone, not geometry.
+    and "val rowShape: Shape = RoundedCornerShape(MarbleRadius.CARD.dp)" in files["serversScreen"]
+    and "val contentShape = rowShape ?: RoundedCornerShape(MarbleRadius.CARD.dp)" in files["serversScreen"]
+    and "modifier = Modifier.clip(rowShape)" not in files["serversScreen"]
+    # The island names the phase; it no longer repeats Home's latency. The centre trigger keeps its
+    # own reading (it is the connect button of a different dock style), so the pin is about the
+    # capsule's own body, not the file.
+    and "DockStudio.islandStateKey(state.phase)" in v285_wings
+    and "state.latencyLabel" not in v285_island
+    # One statistic, warmed before it speaks, in every reader.
+    and "JitterTruth.aggregate(" in v285_estimator
+    and "JitterTruth.estimate(" in v285_probe
+    and "zipWithNext { a, b -> abs(a - b) }.average()" not in v285_probe
+    and "JitterTruth.estimate(rttValues).takeIf { it >= 0 }" in v285_probe
+    and "JitterTruth.estimate(times).takeIf { it >= 0 }" in v285_probe
+    and "const val UNKNOWN_MS: Int = -1" in v285_jitter
+    and "fun aggregate(deltas: List<Double>, minDeltas: Int = 1): Int" in v285_jitter
+    and "if (clean.size >= 4) clean.dropLast(1) else clean" in v285_jitter
+    and "MIN_LIVE_JITTER_SAMPLES: Int = JitterTruth.LIVE_MIN_DELTAS" in v284_home_model
+    and "class JitterTruthV285Test" in v285_jitter_test
+    and "class DynamicIslandAndOneSelectorV285Test" in v285_ui_test,
+)
+
+check(
+    "V285 the chapter and the friendly Persian changelog record the pass",
+    "## ۱. جزیرهٔ پویا: چرا قبلاً کار نمی‌کرد" in v285_doc
+    and "## ۳. کادرِ دوگانهٔ ردیف‌ها" in v285_doc
+    and "## ۵. قانونِ همیشگیِ یادداشتِ انتشار" in v285_doc
+    and "## ۶. تست‌ها" in v285_doc
+    and "LIVE_ISLAND_AND_ONE_SELECTOR_V285.md" in files["readme"]
+    and "**V285:" in files["readme"]
+    and "## نسخهٔ ۲۸۵" in v285_changelog
+    and "حالا چه کار می‌کند؟" in v285_changelog
+    and "CHANGELOG.md" in read("AGENTS.md"),
+)
+
+check(
+    "Every merge carries a plain, friendly Persian note in the changelog",
+    # MARBLE_RELEASE_NOTES_LAW_V285 — the standing rule, made mechanical. The release workflow reads
+    # the changelog to build its Persian section, and the verify workflow refuses a merge that
+    # changed sources without touching it.
+    "CHANGELOG.md" in files["buildWorkflow"]
+    and "CHANGELOG.md" in read(".github/workflows/verify.yml")
+    and "## نسخهٔ" in v285_changelog
+    and "این پرونده قانونِ ثابتِ این مخزن است" in v285_changelog,
+)
 
 failed = [name for name, passed in checks if not passed]
 

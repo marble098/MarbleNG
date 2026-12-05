@@ -110,13 +110,15 @@ class JitterWindowV238Test {
     }
 
     @Test
-    fun `jitter is the mean absolute adjacent RTT change in the current window`() {
+    fun `jitter is the trimmed mean of adjacent RTT changes in the current window`() {
         val window = JitterWindow()
         val values = listOf(100.0, 110.0, 90.0, 100.0, 100.0, 100.0, 100.0, 100.0, 100.0)
         values.forEach { window.add(rttMs = it) }
         val snapshot = requireNotNull(window.summarize())
-        // Deltas are 10, 20, 10, 0, 0, 0, 0, 0; no slow-moving EWMA seed.
-        assertEquals(40.0 / 8.0, snapshot.jitterMs, 0.001)
+        // Deltas are 10, 20, 10, 0, 0, 0, 0, 0; no slow-moving EWMA seed. MARBLE_JITTER_TRUTH_V285
+        // drops the single largest delta once the chain has four, so (10 + 10) / 7 — not 40 / 8 —
+        // is the reading. One spike may raise the number; it may not own it.
+        assertEquals(20.0 / 7.0, snapshot.jitterMs, 0.001)
     }
 
     @Test

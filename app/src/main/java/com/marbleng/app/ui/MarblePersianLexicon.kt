@@ -301,6 +301,11 @@ private val FaLexicon: Map<String, String> = mapOf(
     "Country lists" to "فهرست‌های کشوری",
     "Needs download" to "باید دانلود بشه",
     "Ready" to "آماده",
+    // MARBLE_DYNAMIC_ISLAND_V285 — the dock island names the phase now, in the same warm voice.
+    "Live" to "وصل",
+    "Dialing" to "در راه",
+    "Closing" to "قطعی",
+    "Held" to "قفل",
     "Download the lists" to "فهرست‌ها رو دانلود کن",
     "The country rules stay paused until both files are downloaded" to "قانون‌های کشوری تا دانلود هر دو فایل متوقف می‌مونن",
     "The country rules stay paused until this file is downloaded" to "قانون‌های کشوری تا دانلود این فایل متوقف می‌مونن",

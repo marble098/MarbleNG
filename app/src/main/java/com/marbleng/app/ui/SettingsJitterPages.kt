@@ -29,6 +29,7 @@ import com.marbleng.app.model.SmartJitterDefaultsKeys
 import com.marbleng.app.ui.theme.MarbleSpace
 import com.marbleng.app.ui.theme.success
 import com.marbleng.app.ui.theme.warning
+import com.marbleng.app.core.JitterTruth
 
 /**
  * MARBLE_SMART_JITTER_V238 — the Smart Jitter Reducer's page: the mode, the probe budget, the
@@ -79,7 +80,7 @@ fun SettingsSmartJitterPage(
                         ) {
                             LiveStat(
                                 label = trx("Jitter"),
-                                value = if (live.jitterMs >= 0.0 && live.jitterSamples >= JitterWindow.DEFAULT_MIN_SAMPLES) faDigits("${live.jitterMs.toInt()}") + " " + trx("ms") else "—"
+                                value = if (live.jitterMs >= 0.0 && live.jitterSamples >= JitterTruth.LIVE_MIN_DELTAS) faDigits("${live.jitterMs.toInt()}") + " " + trx("ms") else "—"
                             )
                             LiveStat(
                                 label = trx("Mean RTT"),

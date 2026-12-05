@@ -1,5 +1,6 @@
 package com.marbleng.app.jitter
 
+import com.marbleng.app.core.JitterTruth
 import java.util.ArrayDeque
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -105,7 +106,13 @@ class JitterWindow(private val capacity: Int = DEFAULT_CAPACITY) {
             jitterSamples = deltas.size,
             ready = true,
             rttMeanMs = mean,
-            jitterMs = deltas.average().takeIf { it.isFinite() } ?: 0.0,
+            // MARBLE_JITTER_TRUTH_V285 — one aggregate for every jitter the product draws: the
+            // trimmed mean over the warmed chain (see [JitterTruth]). The window's own floor above
+            // already guarantees a real verdict by the time this line is reached.
+            jitterMs = JitterTruth.aggregate(deltas)
+                .takeIf { it >= 0 }
+                ?.toDouble()
+                ?: 0.0,
             rttStdDevMs = sqrt(variance.coerceAtLeast(0.0)),
             p95RttMs = percentile(sorted, 0.95),
             lossPercent = lossPercent.coerceIn(0.0, 100.0),

@@ -194,8 +194,15 @@ class LumenDockV256Test {
         compose.onNodeWithTag("dock-island-progress", useUnmergedTree = true).assertExists()
     }
 
+    /**
+     * MARBLE_DYNAMIC_ISLAND_V285 — the badge names the phase, not a second latency.
+     *
+     * Home's hero card prints the latency two centimetres above this capsule; the same number in
+     * both places is the duplicate the reader reported. The island's job is the fact only the dock
+     * can carry on every tab: what the tunnel is doing right now.
+     */
     @Test
-    fun theIslandShowsTheLatencyItMeasured() {
+    fun theIslandNamesThePhaseInsteadOfASecondLatency() {
         compose.setContent {
             ProvideMarbleLanguage("en") {
                 MarbleExpressiveTheme(dynamicColor = false) {
@@ -214,7 +221,8 @@ class LumenDockV256Test {
             }
         }
 
-        compose.onNodeWithText("48 ms").assertExists()
+        compose.onNodeWithText("48 ms").assertDoesNotExist()
+        compose.onNodeWithText("Live").assertExists()
     }
 
     @Test

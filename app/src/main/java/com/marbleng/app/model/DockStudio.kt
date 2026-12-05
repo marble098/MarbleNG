@@ -328,6 +328,26 @@ object DockStudio {
     fun pingLabel(latencyMs: Int): String = if (latencyMs <= 0) "" else "$latencyMs ms"
 
     /**
+     * MARBLE_DYNAMIC_ISLAND_V285 — what the dock's island says while it is not counting a batch.
+     *
+     * It used to say the latency, and Home's hero card says the latency too: one reading, printed
+     * twice, two hundred pixels apart. The reader's report was exactly that. The island is the
+     * *state* badge of the dock — visible on every tab, next to the connect control — so it now
+     * names the phase, and the number lives in the one place that owns readings for the page the
+     * reader is looking at (Home's hero card, the Servers rows, the IP page).
+     *
+     * The four words are short English keys; `trx()` translates them at the call site, so the model
+     * stays pure and Persian keeps its voice.
+     */
+    fun islandStateKey(phase: ConnectPhase): String = when (phase) {
+        ConnectPhase.CONNECTED -> "Live"
+        ConnectPhase.CONNECTING -> "Dialing"
+        ConnectPhase.DISCONNECTING -> "Closing"
+        ConnectPhase.BLOCKED -> "Held"
+        ConnectPhase.IDLE -> "Idle"
+    }
+
+    /**
      * "12/79 pinging…" — the silent batch tracker. The word is the English key `trx` translates;
      * the numbers use the caller's digit shaper.
      */

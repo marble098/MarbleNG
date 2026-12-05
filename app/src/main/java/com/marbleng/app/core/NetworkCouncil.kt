@@ -8,7 +8,6 @@ import com.marbleng.app.model.PowerProfile
 import com.marbleng.app.model.WorkloadProfile
 import com.marbleng.app.model.parseFragmentStrategy
 import com.marbleng.app.model.parsePowerProfile
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -539,7 +538,13 @@ object NetworkCouncil {
         val rtt = evidence.latency.samplesMs.filter { it > 0 }.sorted()
         val median = median(rtt)
         val p95 = percentile(rtt, 0.95)
-        val jitter = if (rtt.size < 2) 0.0 else median(rtt.zipWithNext { a, b -> abs(b - a) })
+        // MARBLE_JITTER_TRUTH_V285 — the council used to score a *median* delta, a fifth
+        // definition of the same word. It reads the shared trimmed mean now; a sample set with
+        // no adjacent pair keeps the old neutral zero the score was calibrated against.
+        val jitter = JitterTruth.aggregate(JitterTruth.deltas(rtt))
+            .takeIf { it >= 0 }
+            ?.toDouble()
+            ?: 0.0
         val attempts = evidence.latency.attempts.coerceAtLeast(rtt.size + evidence.latency.failures)
         val loss = if (attempts <= 0) 0.0 else {
             (evidence.latency.failures.toDouble() / attempts.toDouble() * 100.0)

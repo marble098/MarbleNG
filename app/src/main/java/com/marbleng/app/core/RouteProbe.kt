@@ -16,10 +16,16 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
-import kotlin.math.abs
 
 object RouteProbe {
     const val UNREACHABLE = 99_999.0
+
+    /**
+     * MARBLE_JITTER_TRUTH_V285 — "this probe did not measure a jitter". A negative value, on
+     * purpose: every consumer already treats a negative jitter as unknown (a dash on the row, a
+     * neutral score, no tile on Home), while `0.0` would claim a perfectly steady path.
+     */
+    const val UNKNOWN_JITTER = -1.0
 
     private const val FAST_FAILURE_RETRY_WINDOW_MS = 300L
     private const val FAST_FAILURE_RETRY_DELAY_MS = 120L
@@ -351,11 +357,10 @@ object RouteProbe {
         val considered = if (warmupDiscarded && times.size >= 3) times.drop(1) else times
         val sorted = considered.sorted()
         val median = sorted[sorted.size / 2]
-        val jitter = if (considered.size >= 2) {
-            considered.zipWithNext { a, b -> abs(a - b) }.average()
-        } else {
-            0.0
-        }
+        // MARBLE_JITTER_TRUTH_V285 — a jitter needs a warm chain and the shared trimmed mean.
+        // `|a − b|` over a pair is not a statistic: it is why a two-sample probe could print a
+        // confident 180 ms. [JitterTruth] answers -1 ("not measured") until three deltas exist.
+        val jitter = JitterTruth.estimate(considered).takeIf { it >= 0 }?.toDouble() ?: UNKNOWN_JITTER
         val p95Index = ((sorted.size - 1) * 0.95).toInt().coerceIn(0, sorted.lastIndex)
         return ProbeResult(
             method = method,
@@ -597,11 +602,10 @@ object RouteProbe {
 
             val sorted = rttValues.sorted()
             val median = sorted[sorted.size / 2]
-            val jitter = if (rttValues.size >= 2) {
-                rttValues.zipWithNext { a, b -> abs(a - b) }.average()
-            } else {
-                summaryMatch?.groupValues?.getOrNull(4)?.toDoubleOrNull() ?: 0.0
-            }
+            // MARBLE_JITTER_TRUTH_V285 — same rule as every other probe. The ping summary's own
+            // `mdev` column is a second-definition number, so it is no longer pasted in as jitter.
+            val jitter = JitterTruth.estimate(rttValues).takeIf { it >= 0 }?.toDouble()
+                ?: UNKNOWN_JITTER
             val p95Index = ((sorted.size - 1) * 0.95).toInt().coerceIn(0, sorted.lastIndex)
 
             val measuredLoss = if (lossMatch != null) {
@@ -809,9 +813,8 @@ object RouteProbe {
         val considered = if (times.size >= 3) times.drop(1) else times
         val sorted = considered.sorted()
         val median = sorted[sorted.size / 2]
-        val jitter = if (considered.size >= 2) {
-            considered.zipWithNext { a, b -> abs(a - b) }.average()
-        } else 0.0
+        // MARBLE_JITTER_TRUTH_V285 — one rule for the HTTP path too.
+        val jitter = JitterTruth.estimate(considered).takeIf { it >= 0 }?.toDouble() ?: UNKNOWN_JITTER
         val p95Index = ((sorted.size - 1) * 0.95).toInt().coerceIn(0, sorted.lastIndex)
         return ProbeResult(
             method = "HTTP",
@@ -864,9 +867,8 @@ object RouteProbe {
         }
         val sorted = times.sorted()
         val median = sorted[sorted.size / 2]
-        val jitter = if (times.size >= 2) {
-            times.zipWithNext { a, b -> abs(a - b) }.average()
-        } else 0.0
+        // MARBLE_JITTER_TRUTH_V285 — one rule for the DNS path too.
+        val jitter = JitterTruth.estimate(times).takeIf { it >= 0 }?.toDouble() ?: UNKNOWN_JITTER
         return ProbeResult(
             method = "DNS",
             latencyMs = median,

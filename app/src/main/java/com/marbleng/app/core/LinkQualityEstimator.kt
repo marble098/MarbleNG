@@ -47,7 +47,13 @@ object LinkQualityEstimator {
         val dev=rtts.map{abs(it-med)}.sorted(); val mad=if(dev.isEmpty())0 else dev[dev.size/2]
         val ds=deltas.sorted(); val mean=if(deltas.isEmpty())-1 else deltas.average().roundToInt()
         val dmed=if(ds.isEmpty())-1 else ds[ds.size/2]; val dp95=percentile(ds,.95)
-        val meanJitter = if (deltas.isEmpty()) -1 else deltas.average().roundToInt()
+        // MARBLE_JITTER_TRUTH_V285 — the published jitter is the shared trimmed mean and it does
+        // not exist until the chain is warm (JitterTruth.LIVE_MIN_DELTAS). The plainer mean stays
+        // beside it as a diagnostic figure, exactly as before.
+        val meanJitter = JitterTruth.aggregate(
+            deltas.map { it.toDouble() },
+            minDeltas = JitterTruth.LIVE_MIN_DELTAS
+        )
         val threshold=max(15.0,max(med*.25,mad*3.0))
         val spikes=if(deltas.isEmpty())0 else (deltas.count{it>=threshold}*100.0/deltas.size).roundToInt()
         val successes=outcomes.count{it>0}

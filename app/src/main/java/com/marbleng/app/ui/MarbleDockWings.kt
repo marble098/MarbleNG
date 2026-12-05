@@ -120,11 +120,18 @@ internal data class DockConnectionState(
 /**
  * MARBLE_STEADY_CONNECT_V264 — Style A's left wing: the Dynamic Island capsule.
  *
- * It is a *badge*, not a banner. One tap pings the active route and the reading lands inline; while
- * a multi-server sweep runs it becomes a silent batch tracker. V264 pins its width to
- * [DockStudio.islandWidthDp]: the old `widthIn(max = …)` let "—", "48 ms" and "12/79 pinging…" each
- * take a different amount of the dock's weighted row, so a ping or a connect moved every tab. The
- * reading now ellipsizes inside one reserved space and the tabs never learn that it changed.
+ * It is a *badge*, not a banner. One tap measures the active route, and the reading lands in the
+ * page that owns readings; while a multi-server sweep runs the badge becomes a silent batch
+ * tracker. V264 pins its width to [DockStudio.islandWidthDp]: the old `widthIn(max = …)` let
+ * —", "48 ms" and "12/79 pinging…" each take a different amount of the dock's weighted row, so a
+ * ping or a connect moved every tab.
+ *
+ * MARBLE_DYNAMIC_ISLAND_V285 — the badge no longer prints a latency. Home's hero card prints it,
+ * and the island sits two centimetres under that card, so the same number appeared twice on one
+ * screen: exactly what the reader reported. The island names the *phase* now (`Live`, `Dialing`,
+ * `Closing`, `Held`, `Idle`) — the one fact the dock is the only home for on every tab — and the
+ * tap keeps meaning "measure the route", with the result landing where the page already draws
+ * numbers.
  */
 @Composable
 internal fun MarbleConnectionIslandCapsule(
@@ -174,7 +181,8 @@ internal fun MarbleConnectionIslandCapsule(
     )
     val height = DockStudio.islandHeightDp(size)
     val horizontal = DockStudio.islandPaddingDp(size)
-    val spoken = trx("Ping the active route")
+    // The badge is a state label *and* a measurement target, so a screen reader hears both.
+    val spoken = trx(DockStudio.islandStateKey(state.phase)) + " · " + trx("Ping the active route")
     val islandShape = RoundedCornerShape(DockStudio.innerRadiusDp(size).dp)
 
     Row(
@@ -217,7 +225,8 @@ internal fun MarbleConnectionIslandCapsule(
                 // Compact: the micro bar beside it already says a batch is running.
                 DockStudio.batchCompactLabel(state.probeDone, state.probeTotal)
             } else {
-                state.latencyLabel
+                // MARBLE_DYNAMIC_ISLAND_V285 — the phase, translated, instead of a second latency.
+                trx(DockStudio.islandStateKey(state.phase))
             },
             // Weight, not content width: on the smallest rung "12/79" plus the micro bar must
             // ellipsize into the reserved space instead of spilling out of the capsule.
