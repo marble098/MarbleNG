@@ -1,5 +1,7 @@
 package com.marbleng.app.model
 
+import com.marbleng.app.core.JitterTruth
+
 /**
  * MARBLE_HOME_HERO_V261 — the numbers Home's hero reads, and the one function that decides what a
  * reader is told when the honest answer is "we do not know yet".
@@ -93,8 +95,16 @@ object HomeHeroStudio {
         else -> -1
     }
 
-    const val MIN_LIVE_JITTER_SAMPLES: Int = 8
-    const val MIN_BENCHMARK_JITTER_SAMPLES: Int = 3
+    /**
+     * MARBLE_JITTER_TRUTH_V285 — the two floors are the shared ones, not a second pair typed here.
+     *
+     * The live tunnel waits for [JitterTruth.LIVE_MIN_DELTAS] adjacent deltas and a short probe for
+     * [JitterTruth.BENCHMARK_MIN_DELTAS]; the estimator that *computes* the number and the tile that
+     * *draws* it now read the same constant, which is what makes "it printed a dash and then a
+     * number" impossible to reintroduce from either side.
+     */
+    const val MIN_LIVE_JITTER_SAMPLES: Int = JitterTruth.LIVE_MIN_DELTAS
+    const val MIN_BENCHMARK_JITTER_SAMPLES: Int = JitterTruth.BENCHMARK_MIN_DELTAS
 
     /** The band a latency falls in. `null` means "no measurement", which is not the same as slow. */
     fun pingTone(pingMs: Int): HeroTone? = when {

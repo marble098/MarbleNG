@@ -2840,7 +2840,11 @@ private fun postToMain(block: () -> Unit) {
                 intelligence.recordLiveObservation(
                     activeProfileId,
                     measured.toDouble(),
-                    probe?.jitterMs ?: 0.0,
+                    // MARBLE_JITTER_TRUTH_V285 — a probe that never warmed its delta chain answers
+                    // `UNKNOWN_JITTER` (-1); the consistency sampler must not average a sentinel in
+                    // as if it were a calm path, so "not measured" stays the neutral zero it always
+                    // was here. The tiles that *draw* a number read the measured value elsewhere.
+                    probe?.jitterMs?.takeIf { it >= 0.0 } ?: 0.0,
                     probe?.successPercent?.toDouble() ?: 0.0,
                     transportType = target
                         ?.let { ProtocolFingerprintAwareVerifier.transportTypeOf(it) } ?: ""
@@ -2980,7 +2984,7 @@ private fun postToMain(block: () -> Unit) {
                     intelligence.recordLiveObservation(
                         targetId,
                         measured.toDouble(),
-                        probeResult?.jitterMs ?: 0.0,
+                        probeResult?.jitterMs?.takeIf { it >= 0.0 } ?: 0.0,
                         probeResult?.successPercent?.toDouble() ?: 0.0,
                         transportType = ProtocolFingerprintAwareVerifier.transportTypeOf(target)
                     )

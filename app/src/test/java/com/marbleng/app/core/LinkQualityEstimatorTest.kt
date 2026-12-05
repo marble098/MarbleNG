@@ -19,7 +19,10 @@ class LinkQualityEstimatorTest {
         )
         assertEquals(2, result.jitterSamples)
         assertEquals(20, result.meanIpdvMs)
-        assertEquals("display jitter follows the same window mean", 20, result.jitterMs)
+        // MARBLE_JITTER_TRUTH_V285 — the diagnostic mean stays 20 ms, but no *displayed* jitter is
+        // published from two deltas any more: the shared rule wants JitterTruth.LIVE_MIN_DELTAS of
+        // them before a tunnel may print a verdict, so this window answers "unmeasured".
+        assertEquals(JitterTruth.UNKNOWN_MS, result.jitterMs)
         assertEquals(80, result.successPercent)
         assertTrue(result.successLowerBoundPercent in 0..result.successPercent)
     }

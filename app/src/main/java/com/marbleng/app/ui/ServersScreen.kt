@@ -438,37 +438,14 @@ fun ServersScreen(
                             firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset
                         )
                     ) {
-                        val sourceScoped = repo.librarySourceFilter != "all"
-                        MarbleIconButton(
-                            glyph = MarbleGlyph.LAYERS,
-                            motif = if (sourceScoped) {
-                                MarbleExpressiveMotif.DIAMOND
-                            } else {
-                                MarbleExpressiveMotif.ARCH
-                            },
-                            // MARBLE_POLISH_V282 — "a source is chosen" is drawn with the tone layer
-                            // now (`tertiaryContainer`/`onTertiaryContainer`), not with a raw
-                            // `secondaryContainer`: the raw token is the *light* scheme's value and the
-                            // dark themes never repainted it, so the badged state was a pale slab in
-                            // every dark theme. Same rule as the filter target below.
-                            containerColor = if (sourceScoped) {
-                                colors.tertiaryContainer
-                            } else {
-                                colors.surfaceContainerHigh
-                            },
-                            tint = if (sourceScoped) {
-                                colors.onTertiaryContainer
-                            } else {
-                                colors.onSurfaceVariant
-                            },
-                            contentDescription = trx("Manage sources"),
-                            onClick = { librarySheetOpen = true }
-                        )
-                        // V281 deleted the header's second sweep control; V282 keeps that decision
-                        // and finishes it: the sweep now has one labelled home of its own
-                        // (`servers-test-strip`) instead of hiding inside Sort & Filter, and the
-                        // header carries only the two things it is the only home for — the sources
-                        // sheet and the add pill.
+                        // MARBLE_ONE_SELECTOR_V285 — the header carries *one* control now: Add.
+                        //
+                        // It used to carry the sources-sheet button as well, badged when a source was
+                        // chosen. That badge was the third place on this page shaped like "pick a
+                        // subscription": the reader counted the header button, the source row under
+                        // the search field, and the manager sheet's cards, and reported three
+                        // selectors. Selection is now one control (the source row, which owns the
+                        // manager too); the header keeps the verb that has no other home.
                         AddServerPill(onClick = onOpenAddSheet)
                     }
                 }
@@ -545,7 +522,8 @@ fun ServersScreen(
                             selectedSourceId = repo.librarySourceFilter,
                             mode = settings.serversSourcePickerMode,
                             nowMs = nowMs,
-                            onSelect = repo::selectLibrarySource
+                            onSelect = repo::selectLibrarySource,
+                            onManage = { librarySheetOpen = true }
                         )
                     }
                 }
@@ -1745,8 +1723,20 @@ private fun ServerFlagTile(
 }
 
 /**
- * Compact source navigation on the Servers page. The source choice is persisted by AppRepository;
- * the separate Sources sheet is for management and does not present another selection control.
+ * MARBLE_ONE_SELECTOR_V285 — the Servers page's **only** source control, and the only door to the
+ * Sources manager.
+ *
+ * The page used to answer "which subscription am I looking at?" three times: a badged button in the
+ * header that opened the manager, this row, and the manager's own radio cards. A reader counted
+ * three selectors and was right to. Now:
+ *
+ *  - this row is the selection control (a rail or a dropdown, the reader's choice);
+ *  - the one target beside it opens the manager — a *management* destination, not a second choice;
+ *  - the manager's cards are display-only (`selectable = false`) and the header carries no source
+ *    control at all.
+ *
+ * The manager lives beside the selector rather than in the header so that both the choice and its
+ * housekeeping sit on one line, and the page has exactly one thing shaped like a picker.
  */
 @Composable
 private fun ServersSourcePicker(
@@ -1754,101 +1744,121 @@ private fun ServersSourcePicker(
     selectedSourceId: String,
     mode: String,
     nowMs: Long,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    onManage: () -> Unit = {}
 ) {
     val colors = MaterialTheme.colorScheme
     val selected = cards.firstOrNull { it.id == selectedSourceId } ?: cards.first()
-    if (mode.equals("rail", ignoreCase = true)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .testTag("servers-source-rail"),
-            horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
-        ) {
-            cards.forEach { card ->
-                val active = card.id == selected.id
-                Column(
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
+    ) {
+        Box(modifier = Modifier.weight(1f)) {
+            if (mode.equals("rail", ignoreCase = true)) {
+                Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
-                        .background(if (active) colors.primaryContainer else colors.surfaceContainerHigh)
-                        .clickable(role = Role.Button) { onSelect(card.id) }
-                        .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp)
-                        .testTag("servers-source-option-${card.id}"),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .testTag("servers-source-rail"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
                 ) {
-                    Text(
-                        text = card.title,
-                        color = if (active) colors.onPrimaryContainer else colors.onSurface,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "${faDigits("${card.count}")} ${Tr.now.serversUnit}",
-                        color = if (active) colors.onPrimaryContainer.copy(alpha = MarbleVeil.QUIET) else colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1
-                    )
+                    cards.forEach { card ->
+                        val active = card.id == selected.id
+                        Column(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
+                                .background(if (active) colors.primaryContainer else colors.surfaceContainerHigh)
+                                .clickable(role = Role.Button) { onSelect(card.id) }
+                                .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp)
+                                .testTag("servers-source-option-${card.id}"),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = card.title,
+                                color = if (active) colors.onPrimaryContainer else colors.onSurface,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${faDigits("${card.count}")} ${Tr.now.serversUnit}",
+                                color = if (active) colors.onPrimaryContainer.copy(alpha = MarbleVeil.QUIET) else colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            } else {
+                var expanded by remember { mutableStateOf(false) }
+                Box {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
+                            .background(colors.surfaceContainerHigh)
+                            .clickable(role = Role.Button) { expanded = true }
+                            .testTag("servers-source-dropdown")
+                            .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = selected.title,
+                                color = colors.onSurface,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = libraryCardSubtitle(selected, nowMs),
+                                color = colors.onSurfaceVariant,
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        MarbleGlyphIcon(glyph = MarbleGlyph.CHEVRON_DOWN, color = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        cards.forEach { card ->
+                            DropdownMenuItem(
+                                text = {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(card.title, style = MaterialTheme.typography.labelLarge)
+                                        Text(
+                                            libraryCardSubtitle(card, nowMs),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                },
+                                onClick = {
+                                    expanded = false
+                                    onSelect(card.id)
+                                },
+                                modifier = Modifier.testTag("servers-source-menu-${card.id}")
+                            )
+                        }
+                    }
                 }
             }
         }
-    } else {
-        var expanded by remember { mutableStateOf(false) }
-        Box {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MarbleRadius.CARD.dp))
-                    .background(colors.surfaceContainerHigh)
-                    .clickable(role = Role.Button) { expanded = true }
-                    .testTag("servers-source-dropdown")
-                    .padding(horizontal = MarbleSpace.MD.dp, vertical = MarbleSpace.SM.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = selected.title,
-                        color = colors.onSurface,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = libraryCardSubtitle(selected, nowMs),
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                MarbleGlyphIcon(glyph = MarbleGlyph.CHEVRON_DOWN, color = colors.onSurfaceVariant, modifier = Modifier.size(18.dp))
-            }
-            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                cards.forEach { card ->
-                    DropdownMenuItem(
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(card.title, style = MaterialTheme.typography.labelLarge)
-                                Text(
-                                    libraryCardSubtitle(card, nowMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        },
-                        onClick = {
-                            expanded = false
-                            onSelect(card.id)
-                        },
-                        modifier = Modifier.testTag("servers-source-menu-${card.id}")
-                    )
-                }
-            }
-        }
+        // The manager's one door. It opens management, it never picks a source.
+        MarbleIconButton(
+            glyph = MarbleGlyph.LAYERS,
+            motif = MarbleExpressiveMotif.DIAMOND,
+            containerColor = colors.surfaceContainerHigh,
+            tint = colors.onSurfaceVariant,
+            contentDescription = trx("Manage sources"),
+            onClick = onManage,
+            modifier = Modifier.testTag("servers-source-manage")
+        )
     }
 }
 
@@ -2204,10 +2214,9 @@ internal fun SourceLibraryCard(
     val metaColor = if (selected) colors.onPrimaryContainer.copy(alpha = MarbleVeil.QUIET) else colors.onSurfaceVariant
     val subtitle = libraryCardSubtitle(card, nowMs)
     val plan = planOf(card.subscription, nowMs)
-    val cardShape = marbleSelectionMorphShape(
-        selected = selected,
-        rung = MarbleSelectionRung.CONTROL
-    )
+    // MARBLE_ONE_SURFACE_V285 — a manager card is display-only, so it never morphs like a picker:
+    // the check badge says "this is the source you are viewing", the corner stays one fixed rung.
+    val cardShape: Shape = RoundedCornerShape(MarbleRadius.CARD.dp)
 
     // One sentence for the screen reader, so the plate is not four unlabelled numbers. Read here, in
     // the composition: a semantics lambda is not a composable context.
@@ -2464,10 +2473,16 @@ private fun ServerRowItem(
 ) {
     val colors = MaterialTheme.colorScheme
     val dismissState = rememberSwipeToDismissBoxState()
-    val rowShape = marbleSelectionMorphShape(
-        selected = active || selected || checked,
-        rung = MarbleSelectionRung.CONTROL
-    )
+    // MARBLE_ONE_SURFACE_V285 — one row, one corner, in every state.
+    //
+    // The row used to morph its corner when it became the chosen/active node (16dp at rest, 32dp
+    // selected). A tap therefore grew a *second*, rounder frame around a row whose own slab was
+    // still flat, and the reveal behind it kept yet another radius: the reported "each server has
+    // two boxes, and the one that appears on tap is more curved". Selection is already said twice
+    // on the row — the tonal fill and the accent stripe — so the geometry is now a single fixed
+    // rung of [MarbleRadius], shared by the swipe container and the slab it holds. Nothing about a
+    // tap, a long-press or a swipe can change it.
+    val rowShape: Shape = RoundedCornerShape(MarbleRadius.CARD.dp)
 
     // MARBLE_PLAIN_VOICE_V246 — the "Delete" reveal lives *behind* the row, and the report saw it
     // through a selected row's translucent fill, right behind the ping column and the ⋯. It is now
@@ -2500,7 +2515,11 @@ private fun ServerRowItem(
         state = dismissState,
         // V244 — the row is its own rounded slab now, so the destructive reveal is clipped to
         // the same radius instead of showing square corners through it.
-        modifier = Modifier.clip(rowShape),
+        //
+        // MARBLE_ONE_SURFACE_V285 — the clip lives on the reveal *and* on the slab, never on the
+        // container as well: a container clip plus a content clip of two different shapes is the
+        // other half of the double frame, even when both are correct on their own.
+        modifier = Modifier.fillMaxWidth(),
         backgroundContent = {
             // V241/V243: the destructive reveal is a neutral tonal step with error ink.
             // MARBLE_CLEAN_ROW_V249: it is a glyph, not a sentence. The word that used to sit here
@@ -2510,6 +2529,7 @@ private fun ServerRowItem(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
+                        .clip(rowShape)
                         .background(colors.surfaceContainerHighest)
                         .graphicsLayer { alpha = revealAlpha.value }
                         .semantics { contentDescription = revealDescription }
@@ -2651,10 +2671,9 @@ internal fun ServerRowContent(
     }
     val spokenAddress = "\u2068${profile.host}\u2069".takeIf { profile.host.isNotBlank() }
     val spokenActions = trx("Server actions")
-    val contentShape = rowShape ?: marbleSelectionMorphShape(
-        selected = active || selected || checked,
-        rung = MarbleSelectionRung.CONTROL
-    )
+    // MARBLE_ONE_SURFACE_V285 — the same fixed corner the page hands down; a row drawn on its own
+    // (a layout test, a preview) gets the same rung rather than a private morph.
+    val contentShape = rowShape ?: RoundedCornerShape(MarbleRadius.CARD.dp)
 
     Row(
         modifier = Modifier

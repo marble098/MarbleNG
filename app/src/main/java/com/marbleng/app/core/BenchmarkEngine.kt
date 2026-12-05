@@ -938,7 +938,10 @@ class BenchmarkEngine(
         }
         return Measurement(
             success, latency, speed, udpSuccess,
-            (link?.jitterMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
+            // MARBLE_JITTER_TRUTH_V285 — a probe that never warmed its delta chain publishes
+            // `JitterTruth.UNKNOWN_MS` through to the row, instead of a confident `0.0` that the
+            // Servers list and Home would draw as "perfectly steady".
+            (link?.jitterMs ?: -1).toDouble(),
             warmup, link?.successes ?: times.size, failureReason,
             link?.p90RttMs?.toDouble() ?: latency, link?.p95RttMs?.toDouble() ?: latency,
             (link?.medianIpdvMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,

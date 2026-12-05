@@ -580,6 +580,44 @@ jobs:
           print("[OK] Routing source invariants")
           PY
 
+      # MARBLE_RELEASE_NOTES_LAW_V285 — the standing rule, made mechanical.
+      #
+      # The owner's rule is that *every* merge describes the change in plain, friendly Persian and
+      # that the description reaches the release notes. That is only true if it is enforced before
+      # the merge, so this step reads the pull request's own file list: if a change touches the app,
+      # the build scripts or the docs, CHANGELOG.md must be part of the same pull request and must
+      # carry a version section. Skipped on a plain push, which has no base to compare against.
+      - name: Every change carries its Persian changelog note
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          files="$(gh api --paginate "repos/$REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" \
+            --jq '.[].filename')"
+          touched_source=0
+          touched_changelog=0
+          while IFS= read -r file; do
+            case "$file" in
+              app/*|scripts/*|tools/*|docs/*|.github/*|README.md|AGENTS.md) touched_source=1 ;;
+            esac
+            if [ "$file" = "CHANGELOG.md" ]; then touched_changelog=1; fi
+          done <<< "$files"
+          if [ "$touched_source" = "1" ] && [ "$touched_changelog" = "0" ]; then
+            echo "::error::This pull request changes the product but not CHANGELOG.md. Every merge needs a plain, friendly Persian note: what hurt, what it does now, where to look."
+            exit 1
+          fi
+          if [ "$touched_changelog" = "1" ]; then
+            if ! grep -qE '^## نسخهٔ' CHANGELOG.md; then
+              echo "::error::CHANGELOG.md has no '## نسخهٔ …' section. Write the note in simple Persian first."
+              exit 1
+            fi
+          fi
+          echo "[OK] The changelog rule holds for this pull request."
+
       - name: Source-wide Marble system integrity audit
         shell: bash
         run: |
@@ -881,6 +919,23 @@ jobs:
       # output and no packaged APK, so the identical verdict is reachable here in the PR lane
       # instead of after ~4 minutes of native-core preparation in the release lane. The report
       # is archived even on failure so a reviewer can read the exact issue.
+      # MARBLE_FAILURE_VISIBLE_V285 — the compiler is the only judge this branch has, and a
+      # failed gradle step is otherwise readable only by downloading a 40 MB log. These
+      # annotations carry the first lines that matter, so the repair loop can read them from the
+      # checks API instead of guessing.
+      - name: Surface compiler and test failures as annotations
+        if: failure()
+        shell: bash
+        run: |
+          set +e
+          [ -s gradle-ci.log ] || { echo "::warning::gradle-ci.log is missing"; exit 0; }
+          body="$(grep -nE "^e: |^w: .*error|AssertionError|expected:<|Compilation error|Unresolved reference|FAILED$|There were failing tests|^> Task .*FAILED" gradle-ci.log | head -60 || true)"
+          [ -n "$body" ] || body="$(tail -n 40 gradle-ci.log)"
+          # One annotation, newline-encoded, so the whole first screen of the failure survives the
+          # per-step annotation limit.
+          encoded="$(printf '%s' "$body" | sed -e 's/%/%25/g' -e 's/\r/%0D/g' | awk 'NR>1{printf "%%0A"} {printf "%s", $0}')"
+          echo "::error title=gradle::${encoded}"
+
       - name: Release lint vitals (what assembleRelease refuses to ship)
         shell: bash
         run: |

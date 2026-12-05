@@ -14,6 +14,12 @@
          builds. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- MARBLE_DYNAMIC_ISLAND_V285 — Android 16.1 refuses to promote an ongoing
+         notification into a Live Update (status-bar chip, lock-screen slot, top of the shade)
+         unless the app declares this normal permission. Without it the promotion request is
+         silently ignored, which is exactly what happened before this pass. Older releases
+         ignore an unknown permission, so the declaration is harmless below API 36. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
         <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
         <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 

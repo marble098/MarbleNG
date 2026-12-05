@@ -298,6 +298,16 @@ class SmartNotifier(
             "MarbleNG · ${state.iranModeLabel.take(NotificationCopy.SUB_TEXT_MAX)}"
         }
 
+        // MARBLE_DYNAMIC_ISLAND_V285 — Android 16+ gets the platform's own live card.
+        //
+        // A promoted ongoing notification may not carry a custom RemoteViews layout, so the two
+        // surfaces cannot be one notification: the drawn studio (below) is for every release that
+        // cannot promote, and the platform card is for the ones that can. Actions are identical on
+        // both, so the verbs a reader reaches for do not move between devices.
+        if (state.ongoing && MarbleLiveUpdate.isSupported(Build.VERSION.SDK_INT)) {
+            return liveUpdateNotification(state, language, theme, title, contentText, subText)
+        }
+
         val routeRows = shadeRouteRows(state, language)
         val quickActions = if (state.ongoing && routeRows.isEmpty()) {
             TunnelShadeActions(
@@ -415,35 +425,94 @@ class SmartNotifier(
             }
         }
 
-        val notification = builder.build()
-        return promotedLiveUpdate(notification, state)
+        // MARBLE_DYNAMIC_ISLAND_V285 — this is the *drawn* path, for every release that cannot
+        // promote. The promotion request V284 wrapped around it is gone: a notification with a
+        // RemoteViews layout is never promotable, so the two live on separate branches above.
+        return builder.build()
     }
 
     /**
-     * Android 16+ owns the promoted ongoing notification surface (the native Live Updates / status
-     * chip experience). Asking for promotion is intentionally best-effort: Android decides whether
-     * this ongoing VPN session qualifies, while older Android and OEMs keep the existing full shade
-     * notification unchanged. A determinate ProgressStyle is required by the native promotion API;
-     * the value reflects connection establishment/recovery, not traffic throughput.
+     * MARBLE_DYNAMIC_ISLAND_V285 — the ongoing tunnel as a real Android Live Update.
+     *
+     * Everything the platform requires is here and nothing the platform forbids is: it is ongoing,
+     * it has a title, it is not colorised, it is not a group summary, it uses `ProgressStyle`, it
+     * asks for promotion, and it carries **no custom content view** — the one condition V284's
+     * attempt broke, which is why the request never took effect.
+     *
+     * The chip text and the bar come from [MarbleLiveUpdate] so the number a reader sees in the
+     * status bar is the same number the model test pins.
      */
-    private fun promotedLiveUpdate(
-        notification: Notification,
-        state: ConnectionNotificationState
+    private fun liveUpdateNotification(
+        state: ConnectionNotificationState,
+        language: NotificationLanguage,
+        theme: NotificationTheme,
+        title: String,
+        contentText: String,
+        subText: String
     ): Notification {
-        if (Build.VERSION.SDK_INT < 36 || !state.ongoing) return notification
-        val progress = when (state.status) {
-            ConnectionStatus.CONNECTING -> 15
-            ConnectionStatus.PROTECTED -> 100
-            ConnectionStatus.RECOVERING -> 55
-            ConnectionStatus.BLOCKED, ConnectionStatus.DISCONNECTED -> 0
+        val reading = MarbleLiveUpdate.progress(state.status, state.pingMs)
+        val style = NotificationCompat.ProgressStyle()
+            .setStyledByProgress(true)
+            .setProgress(reading.progress)
+            .setProgressPoints(reading.points.map { point -> NotificationCompat.ProgressStyle.Point(point) })
+            .setProgressSegments(
+                listOf(NotificationCompat.ProgressStyle.Segment(MarbleLiveUpdate.TOTAL))
+            )
+        val builder = NotificationCompat.Builder(context, CHANNEL_CONNECTION)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setColor(theme.accent)
+            .setContentTitle(NotificationCopy.ellipsize(title, NotificationCopy.TITLE_MAX))
+            .setContentText(NotificationCopy.ellipsize(contentText, NotificationCopy.TEXT_MAX))
+            .setSubText(NotificationCopy.ellipsize(subText, NotificationCopy.SUB_TEXT_MAX))
+            .setGroup(GROUP_ID)
+            .setLocalOnly(true)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
+            .setStyle(style)
+            // The chip in the status bar — the "dynamic island" half of Live Updates.
+            .setShortCriticalText(reading.chip)
+            .setRequestPromotedOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setContentIntent(openAppIntent(NotificationRoute.DASHBOARD, language))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(language, state.ongoing))
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(false)
+            .setUsesChronometer(false)
+            .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+
+        // The same two route verbs the drawn shade offers, because a reader on Android 16 must not
+        // lose a control the older shade gave them.
+        if (state.showCycleVerbs) {
+            builder.addAction(
+                R.drawable.ic_notification_switch,
+                NotificationCopy.actionNextServer(language),
+                cycleIntent(NotificationCycleKind.SERVER)
+            )
+            builder.addAction(
+                R.drawable.ic_notification_source,
+                NotificationCopy.actionNextSubscription(language),
+                cycleIntent(NotificationCycleKind.SUBSCRIPTION)
+            )
         }
-        return runCatching {
-            Notification.Builder.recoverBuilder(context, notification)
-                .setCategory(Notification.CATEGORY_PROGRESS)
-                .setStyle(Notification.ProgressStyle().setProgress(progress))
-                .setRequestPromotedOngoing(true)
-                .build()
-        }.getOrDefault(notification)
+        if (state.status == ConnectionStatus.BLOCKED) {
+            builder.addAction(
+                R.drawable.ic_notification_reconnect,
+                NotificationCopy.actionReconnect(language),
+                reconnectIntent(language)
+            )
+        } else {
+            builder.addAction(
+                R.drawable.ic_notification_stop,
+                NotificationCopy.actionDisconnect(language),
+                stopServiceIntent()
+            )
+        }
+
+        return builder.build()
     }
 
     /**
