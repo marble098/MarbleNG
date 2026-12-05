@@ -2,6 +2,7 @@ package com.marbleng.app.ui
 
 import com.marbleng.app.core.JitterTruth
 import com.marbleng.app.core.MarbleLiveUpdate
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -87,7 +88,8 @@ class DynamicIslandAndOneSelectorV285Test {
 
         // The manager's cards are display-only: the sheet cannot select a source a second time.
         assertTrue("selectable = false," in servers)
-        assertTrue("the page has one picker item", servers.count("item(key = \"servers-source-picker\")") == 1)
+        val pickerItems = servers.split("item(key = \"servers-source-picker\")").size - 1
+        assertEquals("the page draws one source row", 1, pickerItems)
     }
 
     // ── 3. one row, one corner ──────────────────────────────────────────────────────────────────
