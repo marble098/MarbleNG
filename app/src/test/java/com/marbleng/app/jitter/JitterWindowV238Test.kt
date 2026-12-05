@@ -116,9 +116,10 @@ class JitterWindowV238Test {
         values.forEach { window.add(rttMs = it) }
         val snapshot = requireNotNull(window.summarize())
         // Deltas are 10, 20, 10, 0, 0, 0, 0, 0; no slow-moving EWMA seed. MARBLE_JITTER_TRUTH_V285
-        // drops the single largest delta once the chain has four, so (10 + 10) / 7 — not 40 / 8 —
-        // is the reading. One spike may raise the number; it may not own it.
-        assertEquals(20.0 / 7.0, snapshot.jitterMs, 0.001)
+        // drops the single largest delta once the chain has four, so the mean is (10 + 10) / 7 and
+        // the published reading is that whole millisecond: 3, not the 5.0 the untrimmed mean drew.
+        // One spike may raise the number; it may not own it.
+        assertEquals(3.0, snapshot.jitterMs, 0.001)
     }
 
     @Test
