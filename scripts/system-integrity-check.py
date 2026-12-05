@@ -4126,7 +4126,7 @@ check(
 
 check(
     "V241 server rows report health as a calm capsule and delete by swipe",
-    "MarbleHealthPill(" in files["serversScreen"]
+    "MarbleHealthPill(" in files["shellUi"]
     and "serverHealthOf(result.latencyMs, result.success > 0)" in files["serversScreen"]
     and "background(colors.errorContainer)" not in files["serversScreen"]
     and "onSwipeDelete()" in files["serversScreen"]
@@ -4294,7 +4294,7 @@ check(
     and "fun PingSkeleton(" not in files["serversScreen"]
     and "MarbleSkeleton(" in files["serversScreen"]
     and "MarbleIconButton(" in files["serversScreen"]
-    and "MarbleHealthPill(" in files["serversScreen"]
+    and "MarbleHealthPill(" not in files["serversScreen"].split("private fun ActiveServerCard(", 1)[1].split("/** The multi-select roster", 1)[0]
     and "repo.stopVpn()" in files["serversScreen"]
     and "text = trx(\"Add\")" in files["serversScreen"],
 )
@@ -4424,7 +4424,7 @@ check(
     and "slideInVertically(initialOffsetY = { it })" in files["serversScreen"]
     and 'MarbleSectionHeader(title = trx("This group"))' not in files["serversScreen"]
     and "Latency ceiling" in files["serversScreen"]
-    and "MarbleHealthPill(" in files["serversScreen"]
+    and "MarbleHealthPill(" not in files["serversScreen"].split("private fun ActiveServerCard(", 1)[1].split("/** The multi-select roster", 1)[0]
     and "fun ActiveServerCard(" in files["serversScreen"]
     and "fun ServerGroupHeader(" in files["serversScreen"],
 )
@@ -7099,13 +7099,10 @@ check(
     and "MarbleCard(" in v281_grid
     and "MarbleSlider(" in files["settingsAppearance"]
     and "MarbleSwitch(" in files["settingsAppearance"]
-    # One sweep control, in the sheet that owns filtering, with a header the lexicon translates.
-    and files["serversScreen"].count('trx("Measure every server")') == 1
-    and "Test every server" not in files["serversScreen"]
-    and 'trx("Ping controls")' in files["serversScreen"]
-    and '"Ping controls" to' in read(
-        "app/src/main/java/com/marbleng/app/ui/MarblePersianLexicon.kt"
-    )
+    # One sweep home; Sort & Filter does not repeat measurement or scan actions.
+    and files["serversScreen"].count('item(key = "servers-test-strip")') == 1
+    and 'trx("Measure every server")' not in files["serversScreen"]
+    and 'trx("Ping controls")' not in files["serversScreen"]
     # The rail and the dock read one identity instead of two copies of the same tables.
     and files["marbleApp"].count("fun accentFor(tab: MarbleRootTab)") == 1
     and "rememberMarbleChromeIdentity(" in files["marbleApp"],
@@ -7218,12 +7215,12 @@ check(
 )
 
 check(
-    "V282 the sources sheet selects instead of listing, and the test is one tap",
+    "V284 the page has one source selector and the sources sheet is management-only",
     "internal fun ServersLibrarySheetContent(" in files["serversScreen"]
-    and "MarbleSectionHeader(title = trx(\"Choose a source\"))" in files["serversScreen"]
-    # One card per source — the product's card — and never a second picker beside it.
-    and "cards.forEachIndexed { index, card ->" in files["serversScreen"]
-    and "SourceLibraryCard(" in files["serversScreen"]
+    and "MarbleSectionHeader(title = trx(\"Your libraries\"))" in files["serversScreen"]
+    # The page's inline selector is the one choice control; manager cards cannot select again.
+    and 'item(key = "servers-source-picker")' in files["serversScreen"]
+    and "selectable = false," in files["serversScreen"]
     and "onPingSource = { sourceId -> repo.testSource(sourceId) }" in files["serversScreen"]
     and 'testTag("server-source-test-" + card.id)' in files["serversScreen"]
     # The group header's own test target, in the column that was already reserved for it.
@@ -7231,7 +7228,7 @@ check(
     and "repo.probeCurrentName" in files["serversScreen"]
     # The *summary pill row* stays retired: the sheet never draws a second picker beside the cards.
     and "private fun LibrarySummaryPill(" not in files["serversScreen"]
-    and "fun theSelectorDrawsOneCardPerSourceAndNoSecondPicker()" in v282_test
+    and "fun sourceManagerCardsAreNotASecondSubscriptionSelector()" in v282_test
     and "fun oneTapOnACardsTestMeasuresThatSourceAndConnectsToNothing()" in v282_test
     and "fun everyCardKeepsItsActionColumnWhateverItHolds()" in v282_test,
 )
@@ -7268,9 +7265,10 @@ check(
     # The flexible half of the hero's caption line is the overline, so the engine pill keeps its word
     # instead of being clipped to `sing…`.
     and "modifier = Modifier.weight(1f, fill = false)," in v282_hero
-    # The route strip's new test capsule keeps its 40dp geometry *and* the platform's 48dp hit area.
-    and ".minimumInteractiveComponentSize()" in files["homeScreen"]
-    and "fun theRoutesTestCapsuleKeepsItsFortyDpLookAndItsFortyEightDpThumb()" in v282_test,
+    # Ping has one numeric home: the hero grid. Other probes are actions only.
+    and "fun HomeProbeCapsule(" in files["homeScreen"]
+    and "fun homePrintsPingOnlyInItsHeroMetricGrid()" in v282_test
+    and "onTriggerPing" not in files["homeScreen"],
 )
 
 check(
@@ -7358,6 +7356,44 @@ check(
     and "class ZenHomeV283Test" in v283_test
     and "class ZenHomeV283UiTest" in v283_ui_test,
 )
+
+# ---------------------------------------------------------------------------
+# MARBLE_ANDROID_LIVE_UPDATES_AND_UI_REPAIR_V284 — native Android live status and telemetry truth.
+# ---------------------------------------------------------------------------
+v284_doc = read("docs/ANDROID_LIVE_UPDATES_AND_UI_REPAIR_V284.md")
+v284_test = read("app/src/test/java/com/marbleng/app/jitter/JitterWindowV238Test.kt")
+v284_home_test = read("app/src/test/java/com/marbleng/app/model/HomeHeroV261Test.kt")
+v284_notifier = read("app/src/main/java/com/marbleng/app/core/SmartNotifier.kt")
+v284_home_model = read("app/src/main/java/com/marbleng/app/model/HomeHero.kt")
+v284_active_card = files["serversScreen"].split("private fun ActiveServerCard(", 1)[1].split("/** The multi-select roster", 1)[0]
+v284_testing = read("app/src/main/java/com/marbleng/app/ui/SettingsTestingPages.kt")
+check(
+    "V284 native Live Updates, one selector, one Home ping and warmed-window jitter are pinned",
+    "Notification.ProgressStyle().setProgress(progress)" in v284_notifier
+    and ".setCategory(Notification.CATEGORY_PROGRESS)" in v284_notifier
+    and ".setRequestPromotedOngoing(true)" in v284_notifier
+    and "Build.VERSION.SDK_INT < 36" in v284_notifier
+    and 'item(key = "servers-source-picker")' in files["serversScreen"]
+    and "selectable = false," in files["serversScreen"]
+    and 'trx("Ping controls")' not in files["serversScreen"]
+    and "rowShape = rowShape" in files["serversScreen"]
+    and "modifier = Modifier.clip(rowShape)" in files["serversScreen"]
+    and "val deltas = entries.zipWithNext()" in files["jitterWindow"]
+    and "deltas.average().takeIf { it.isFinite() } ?: 0.0" in files["jitterWindow"]
+    and "liveJitterSamples >= MIN_LIVE_JITTER_SAMPLES" in v284_home_model
+    and "livePingMs" not in v284_active_card
+    and "MarbleHealthPill(" not in v284_active_card
+    and "Adjust the sweep pace below" in v284_testing
+    and '"${PingSpeed.percent(s.pingSpeedPercent)}%"' not in v284_testing.split('MarbleSwitchRow(', 1)[1].split('if (s.pingSpeedCustom)', 1)[0]
+    and "jitter is the mean absolute adjacent RTT change in the current window" in v284_test
+    and "a lost sample breaks adjacency instead of bridging unrelated RTTs" in v284_test
+    and "jitterUsesWarmLiveSamplesAndNeverShowsAStaleOfflineValue" in v284_home_test
+    and "docs/ANDROID_LIVE_UPDATES_AND_UI_REPAIR_V284.md" in files["readme"]
+    and "V284:" in files["readme"]
+    and "Notification.ProgressStyle" in v284_doc
+    and "سبزشدن" in read("AGENTS.md"),
+)
+
 
 failed = [name for name, passed in checks if not passed]
 

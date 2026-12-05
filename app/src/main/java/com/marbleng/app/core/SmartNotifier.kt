@@ -415,11 +415,39 @@ class SmartNotifier(
             }
         }
 
-        return builder.build()
+        val notification = builder.build()
+        return promotedLiveUpdate(notification, state)
     }
 
     /**
-     * The legacy entry point, kept for the paths whose text is genuinely ad hoc (a launch failure
+     * Android 16+ owns the promoted ongoing notification surface (the native Live Updates / status
+     * chip experience). Asking for promotion is intentionally best-effort: Android decides whether
+     * this ongoing VPN session qualifies, while older Android and OEMs keep the existing full shade
+     * notification unchanged. A determinate ProgressStyle is required by the native promotion API;
+     * the value reflects connection establishment/recovery, not traffic throughput.
+     */
+    private fun promotedLiveUpdate(
+        notification: Notification,
+        state: ConnectionNotificationState
+    ): Notification {
+        if (Build.VERSION.SDK_INT < 36 || !state.ongoing) return notification
+        val progress = when (state.status) {
+            ConnectionStatus.CONNECTING -> 15
+            ConnectionStatus.PROTECTED -> 100
+            ConnectionStatus.RECOVERING -> 55
+            ConnectionStatus.BLOCKED, ConnectionStatus.DISCONNECTED -> 0
+        }
+        return runCatching {
+            Notification.Builder.recoverBuilder(context, notification)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setStyle(Notification.ProgressStyle().setProgress(progress))
+                .setRequestPromotedOngoing(true)
+                .build()
+        }.getOrDefault(notification)
+    }
+
+    /**
+     * The legacy entry point, kept for the paths whose text are genuinely ad hoc (a launch failure
      * before there is a state to describe). Its subtext is the platform's own second line.
      */
     fun connectionNotification(title: String, text: String, ongoing: Boolean): Notification {

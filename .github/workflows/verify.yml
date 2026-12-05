@@ -720,7 +720,8 @@ jobs:
                   and "HorizontalDivider(" not in marble_components
               ),
               "calm server health": (
-                  "MarbleHealthPill(" in servers
+                  "fun MarbleHealthPill(" in marble_shell
+                  and "ServerPingCell(" in servers
                   and "background(colors.errorContainer)" not in servers
               ),
               "quick core logs": (

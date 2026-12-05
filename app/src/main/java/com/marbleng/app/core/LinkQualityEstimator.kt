@@ -18,7 +18,7 @@ object LinkQualityEstimator {
     data class Summary(
         val medianRttMs:Int, val p90RttMs:Int, val p95RttMs:Int,
         val meanIpdvMs:Int, val medianIpdvMs:Int, val p95IpdvMs:Int,
-        val ewmaJitterMs:Int, val madRttMs:Int, val jitterSamples:Int,
+        val jitterMs:Int, val madRttMs:Int, val jitterSamples:Int,
         val attempts:Int, val successes:Int, val successPercent:Int,
         val successLowerBoundPercent:Int, val lossPercent:Int, val spikePercent:Int
     )
@@ -47,14 +47,13 @@ object LinkQualityEstimator {
         val dev=rtts.map{abs(it-med)}.sorted(); val mad=if(dev.isEmpty())0 else dev[dev.size/2]
         val ds=deltas.sorted(); val mean=if(deltas.isEmpty())-1 else deltas.average().roundToInt()
         val dmed=if(ds.isEmpty())-1 else ds[ds.size/2]; val dp95=percentile(ds,.95)
-        var ewma=-1.0
-        deltas.forEach{d->ewma=if(ewma<0)d.toDouble() else ewma*.75+d*.25}
+        val meanJitter = if (deltas.isEmpty()) -1 else deltas.average().roundToInt()
         val threshold=max(15.0,max(med*.25,mad*3.0))
         val spikes=if(deltas.isEmpty())0 else (deltas.count{it>=threshold}*100.0/deltas.size).roundToInt()
         val successes=outcomes.count{it>0}
         val success=(successes*100.0/outcomes.size).roundToInt().coerceIn(0,100)
         return Summary(med,percentile(sorted,.90),percentile(sorted,.95),mean,dmed,dp95,
-            if(ewma<0)-1 else ewma.roundToInt(),mad,deltas.size,outcomes.size,successes,success,
+            meanJitter,mad,deltas.size,outcomes.size,successes,success,
             (wilson(successes,outcomes.size)*100).roundToInt().coerceIn(0,100),100-success,spikes.coerceIn(0,100))
     }
     private fun percentile(sorted:List<Int>,q:Double):Int{

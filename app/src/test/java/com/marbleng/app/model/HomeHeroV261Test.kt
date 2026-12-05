@@ -121,11 +121,48 @@ class HomeHeroV261Test {
     }
 
     @Test
-    fun jitterFallsBackToTheBenchmarkAndSaysWhenThereIsNone() {
-        assertEquals(9, HomeHeroStudio.jitter(connected = true, liveJitterMs = 9, benchmarkedJitterMs = 40.0))
-        assertEquals(40, HomeHeroStudio.jitter(connected = false, liveJitterMs = 9, benchmarkedJitterMs = 40.0))
-        assertEquals(-1, HomeHeroStudio.jitter(connected = false, liveJitterMs = 0, benchmarkedJitterMs = null))
-        assertEquals(-1, HomeHeroStudio.jitter(connected = true, liveJitterMs = 0, benchmarkedJitterMs = null))
+    fun jitterUsesWarmLiveSamplesAndNeverShowsAStaleOfflineValue() {
+        assertEquals(
+            9,
+            HomeHeroStudio.jitter(
+                connected = true,
+                liveJitterMs = 9,
+                benchmarkedJitterMs = 40.0,
+                liveJitterSamples = HomeHeroStudio.MIN_LIVE_JITTER_SAMPLES
+            )
+        )
+        assertEquals(-1, HomeHeroStudio.jitter(
+            connected = true,
+            liveJitterMs = 0,
+            benchmarkedJitterMs = 40.0,
+            liveJitterSamples = 2,
+            benchmarkSampleCount = 8
+        ))
+        assertEquals(0, HomeHeroStudio.jitter(
+            connected = true,
+            liveJitterMs = 0,
+            benchmarkedJitterMs = null,
+            liveJitterSamples = HomeHeroStudio.MIN_LIVE_JITTER_SAMPLES
+        ))
+        assertEquals(40, HomeHeroStudio.jitter(
+            connected = false,
+            liveJitterMs = 9,
+            benchmarkedJitterMs = 40.0,
+            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
+        ))
+        assertEquals(-1, HomeHeroStudio.jitter(
+            connected = false,
+            liveJitterMs = 0,
+            benchmarkedJitterMs = 40.0,
+            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES - 1
+        ))
+        assertEquals(-1, HomeHeroStudio.jitter(
+            connected = false,
+            liveJitterMs = 0,
+            benchmarkedJitterMs = 40.0,
+            benchmarkSampleCount = 20,
+            benchmarkSuccessPercent = 10
+        ))
     }
 
     @Test

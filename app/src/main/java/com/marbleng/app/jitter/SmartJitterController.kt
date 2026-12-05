@@ -83,6 +83,7 @@ class SmartJitterController(
         val currentScore: Double? = null,
         val samples: Int = 0,
         val validSamples: Int = 0,
+        val jitterSamples: Int = 0,
         val nextProbeInMs: Long = 0L,
         val calmStreak: Int = 0,
         val powerMultiplier: Double = 1.0,
@@ -185,9 +186,12 @@ class SmartJitterController(
         }
         publish {
             it.copy(
+                jitterMs = -1.0,
+                rttMeanMs = -1.0,
                 series = emptyList(),
                 samples = 0,
                 validSamples = 0,
+                jitterSamples = 0,
                 currentScore = null,
                 calmStreak = 0
             )
@@ -234,12 +238,9 @@ class SmartJitterController(
             }
             publish { it.copy(running = true, targetName = currentHost.liveRouteName()) }
 
-            // MARBLE_SMART_JITTER_REALTIME_V262 — one tick now takes a small burst of warm
-            // keep-alive requests on the same connection instead of a single sample. A lone RTT
-            // per tick feeds the RFC 3550 EWMA exactly one delta per interval, so the jitter
-            // figure lagged the route by a whole probe interval; a burst of [Tuning.burstSamples]
-            // samples a few tens of milliseconds apart gives that many consecutive in-path
-            // deltas per tick, which is what lets the home hero's jitter settle fast and true.
+            // A short burst adds several warm samples to the rolling window. Jitter is calculated
+            // from adjacent RTT changes across that window, so the display warms up on real evidence
+            // rather than showing a low-seeded EWMA that drifts upward for many probe intervals.
             val burst = currentTuning.burstSamples.coerceIn(1, MAX_BURST_SAMPLES)
             var lastRttMs = 0.0
             var lastCold = false
@@ -287,12 +288,13 @@ class SmartJitterController(
             }
             publish { previous ->
                 previous.copy(
-                    jitterMs = snapshot?.jitterMs ?: previous.jitterMs,
+                    jitterMs = snapshot?.jitterMs ?: -1.0,
                     rttMeanMs = snapshot?.rttMeanMs ?: previous.rttMeanMs,
                     lossPercent = snapshot?.lossPercent ?: previous.lossPercent,
                     currentScore = score,
                     samples = snapshot?.samples ?: previous.samples,
                     validSamples = snapshot?.validSamples ?: previous.validSamples,
+                    jitterSamples = snapshot?.jitterSamples ?: 0,
                     series = snapshot?.series?.takeLast(SERIES_MAX) ?: previous.series,
                     nextProbeInMs = nextDelayMs,
                     calmStreak = calmStreak,
@@ -380,9 +382,12 @@ class SmartJitterController(
                 previous.copy(
                     lastSwitchAtMs = entry.atMs,
                     switchLog = (listOf(entry) + previous.switchLog).take(SWITCH_LOG_MAX),
+                    jitterMs = -1.0,
+                    rttMeanMs = -1.0,
                     series = emptyList(),
                     samples = 0,
                     validSamples = 0,
+                    jitterSamples = 0,
                     currentScore = null
                 )
             }
@@ -431,9 +436,9 @@ object SmartJitterDefaults {
 
     /**
      * MARBLE_SMART_JITTER_REALTIME_V262 — how many warm keep-alive requests one probe tick
-     * fires, and the gap between them. Three requests ~50 ms apart cost one radio wake and give
-     * the RFC 3550 jitter EWMA three consecutive in-path deltas per tick (the route probe's own
-     * burst is the same shape: 3 samples, 45 ms apart).
+     * fires, and the gap between them. Three requests ~50 ms apart cost one radio wake and add
+     * several adjacent in-path RTT deltas to the rolling window (the route probe's own burst uses
+     * the same shape: 3 samples, 45 ms apart).
      */
     const val BURST_SAMPLES = 3
     const val BURST_GAP_MS = 50L

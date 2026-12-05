@@ -468,22 +468,20 @@ class OneLanguageV281Test {
     @Test
     fun oneSweepControlAndOneNamedSheetSection() {
         val servers = main("ui/ServersScreen.kt")
-        // The header used to offer a second copy of the sweep the sheet already owns.
+        // The page's Test all pill is the sole library-wide sweep control; source cards keep
+        // their individual Test source action, while the filter sheet stays focused on filtering.
         assertEquals(
-            "the sweep is offered twice again",
+            "the page should expose one library-wide sweep label",
             1,
-            Regex("""trx\("Measure every server"\)""").findAll(servers).count()
+            Regex("""trx\("Test all"\)""").findAll(servers).count()
         )
-        assertFalse("the retired header copy came back", "Test every server" in servers)
-        assertEquals(
-            "the sheet's ping section must have one header",
-            1,
-            Regex("""trx\("Ping controls"\)""").findAll(servers).count()
-        )
+        assertTrue("per-source testing action disappeared", "trx(\"Test source\")" in servers)
+        assertFalse("the retired filter-sheet sweep came back", "Measure every server" in servers)
+        assertFalse("the retired ping-controls section came back", "Ping controls" in servers)
         // A key with no Persian entry would print English inside the Persian UI.
         assertTrue(
-            "the new section header has no lexicon entry",
-            "\"Ping controls\" to" in main("ui/MarblePersianLexicon.kt")
+            "the per-source test action has no lexicon entry",
+            "\"Test source\" to" in main("ui/MarblePersianLexicon.kt")
         )
     }
 

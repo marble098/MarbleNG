@@ -75,7 +75,9 @@ It focuses on real proxy verification, fast one-tap connection, fail-closed rout
 
 ## The expressive shell: one control, one decision
 
-**V283: `docs/ZEN_HOME_V283.md`** is the newest chapter — Home redesigned as a Zen, ultra-minimalist
+**V284: `docs/ANDROID_LIVE_UPDATES_AND_UI_REPAIR_V284.md`** — نمایش وضعیت VPN در Android 16 به اعلان زندهٔ بومی وصل شد؛ در صفحهٔ سرورها فقط یک انتخابگر منبع ماند و کادر ردیف‌ها یکدست شد؛ پینگ تکراری خانه حذف شد و جیتر بعد از گرم‌شدن نمونه‌ها با یک روش هماهنگ و بدون عددهای گمراه‌کننده محاسبه می‌شود. از این به بعد هم خلاصهٔ هر تغییر باید ساده و صمیمی به فارسی در یادداشت انتشار نوشته شود و چیزی پیش از سبزشدن بررسی‌های PR ادغام نشود. خلاصهٔ ساده: **یک انتخاب منبع، یک جای نمایش پینگ، جیتر قابل‌اعتمادتر و قانون انتشار روشن‌تر.**
+
+**V283: `docs/ZEN_HOME_V283.md`** is the previous chapter — Home redesigned as a Zen, ultra-minimalist
 reading stack across all three connect-button styles (`Dock Island`, `Centre Morph`, and `Hero Card`).
 `HeroMetricGrid` replaces the four separate 2×2 bento boxes with a single glass card (`Ping`,
 `Jitter`, `Uptime`, `Exit IP`) separated by subtle `1.dp` hairline dividers; for `HERO_CARD`,
