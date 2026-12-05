@@ -9,8 +9,8 @@
   "hev": {
     "repo": "heiher/hev-socks5-tunnel",
     "tag": "snapshot",
-    "commit": "ee9594701b33626a1279dd7888bef7cac4d99d56",
-    "publishedAt": "2026-12-03T15:15:06Z",
+    "commit": "5a9a6d7d913fbd4fe722bfcc5974c1ba06e4e487",
+    "publishedAt": "2026-12-05T11:12:29Z",
     "prerelease": true
   },
   "singbox": {
@@ -34,6 +34,6 @@
     "publishedAt": "2026-07-12T09:48:53Z",
     "prerelease": false
   },
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "rule": "latest-published"
 }
