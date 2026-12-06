@@ -145,17 +145,21 @@ class HomeHeroV261Test {
             benchmarkedJitterMs = null,
             liveJitterSamples = HomeHeroStudio.MIN_LIVE_JITTER_SAMPLES
         ))
+        // MARBLE_JITTER_WINDOW_V286 — the floor counts *deltas*, so the smallest chain that may
+        // publish is `MIN + 1` readings (`n` samples carry `n − 1` adjacent deltas, and the cold
+        // head pairs with nothing). The old `MIN` samples were accepted only because a sample was
+        // being compared with a delta floor.
         assertEquals(40, HomeHeroStudio.jitter(
             connected = false,
             liveJitterMs = 9,
             benchmarkedJitterMs = 40.0,
-            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
+            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES + 1
         ))
         assertEquals(-1, HomeHeroStudio.jitter(
             connected = false,
             liveJitterMs = 0,
             benchmarkedJitterMs = 40.0,
-            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES - 1
+            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
         ))
         assertEquals(-1, HomeHeroStudio.jitter(
             connected = false,

@@ -568,7 +568,10 @@ fun ServersScreen(
                         connecting = repo.state == "CONNECTING",
                         enabled = allProfiles.isNotEmpty() &&
                             !repo.probeActive && !repo.probeCancelling,
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        // Its own tag: two doors to one flow still need two handles, or a UI test
+                        // that finds "magic-connect" cannot say *which* page it found.
+                        tag = "servers-magic-connect"
                     )
                 }
 
