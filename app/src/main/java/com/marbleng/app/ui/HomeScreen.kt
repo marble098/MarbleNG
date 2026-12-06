@@ -401,6 +401,29 @@ fun HomeScreen(
                         onOpenLogs = { showQuickLogs = true },
                         onOpenRoute = onOpenServers
                     )
+
+                    // MARBLE_MAGIC_CONNECT_V286 — one tap, the whole library measured, the winner
+                    // dialled. It lives *here*, under the hero and inside the always-visible
+                    // Connect section, rather than in Quick Actions: Quick Actions is a section the
+                    // reader can hide, and a connect verb that disappears with a layout preference
+                    // is exactly the "hidden verb" this release exists to remove. Full width
+                    // because its subtitle ("measures every server, then connects to the winner")
+                    // is a sentence, and a sentence in a third of a row is a clipped paragraph.
+                    // It is absent only while the library is empty — the warm-up above is then the
+                    // page's one job, and a button that can only say "add a server first" is noise.
+                    if (!showWarmup) {
+                        MarbleMagicConnectButton(
+                            onClick = { repo.magicConnect(onConnect) },
+                            busy = repo.magicConnectInFlight,
+                            connecting = connecting,
+                            enabled = repo.profiles.isNotEmpty() &&
+                                !repo.probeActive && !repo.probeCancelling,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = MarbleSpace.MD.dp),
+                            tag = "home-magic-connect"
+                        )
+                    }
                 }
 
                 HomeSection.PRESETS -> item(key = "home-presets") {
@@ -479,21 +502,6 @@ fun HomeScreen(
                     // about the connection they are looking at.
                     Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)) {
                         MarbleSectionHeader(title = trx("Quick Actions"))
-                        // MARBLE_MAGIC_CONNECT_V286 — the brief's own ask, at the top of the row
-                        // where a connect belongs: one tap finds the best measured route in the
-                        // whole library and dials it. It is a full-width control because its job
-                        // needs a sentence ("measures every server, then connects to the winner"),
-                        // and a tile that filled a third of the row with that sentence would be a
-                        // clipped paragraph. Smart Rank stays beside the lab below: ranking without
-                        // connecting is still a different, useful verb.
-                        MarbleMagicConnectButton(
-                            onClick = { repo.magicConnect(onConnect) },
-                            busy = repo.magicConnectInFlight,
-                            connecting = repo.state == "CONNECTING",
-                            enabled = repo.profiles.isNotEmpty() &&
-                                !repo.probeActive && !repo.probeCancelling,
-                            modifier = Modifier.fillMaxWidth()
-                        )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp),
                             modifier = Modifier

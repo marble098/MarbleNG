@@ -44,6 +44,20 @@ class SplitTunnelAndMagicConnectV286Test {
     }
 
     @Test
+    fun theHomeButtonCannotBeHiddenWithALayoutPreference() {
+        // Quick Actions can be hidden from the layout sheet. A connect verb that disappears with a
+        // preference is the hidden verb this release exists to remove, so the button lives in the
+        // always-visible Connect section — after the hero and before the presets.
+        val home = source("ui/HomeScreen.kt")
+        val connectSection = home.split("HomeSection.CONNECT ->", 1)[1]
+            .split("HomeSection.PRESETS ->", 1)[0]
+        assertTrue("the Home button moved out of Connect", "MarbleMagicConnectButton(" in connectSection)
+        val shortcutsSection = home.split("HomeSection.SHORTCUTS ->", 1)[1]
+            .split("HomeSection.", 1)[0]
+        assertFalse("the Home button is in a hideable section", "MarbleMagicConnectButton(" in shortcutsSection)
+    }
+
+    @Test
     fun magicConnectIsDrawnOnHomeAndOnServers() {
         val home = source("ui/HomeScreen.kt")
         val servers = source("ui/ServersScreen.kt")
@@ -68,6 +82,7 @@ class SplitTunnelAndMagicConnectV286Test {
             val index = text.indexOf("MarbleMagicConnectButton(")
             val window = text.substring(index, (index + 700).coerceAtMost(text.length))
             assertTrue("$path binds busy elsewhere", "busy = repo.magicConnectInFlight" in window)
+            assertTrue("$path lost its own test tag", "tag = \"" in window)
         }
     }
 }

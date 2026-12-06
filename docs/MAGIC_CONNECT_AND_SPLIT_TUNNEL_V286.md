@@ -89,9 +89,11 @@ draft released it inside `onBest`, so a ranking that found nothing left both but
 
 `MarbleMagicConnectButton` draws four captions, in this precedence: finding (a run is in flight),
 connecting (the winner is being dialled), not now (no server, or a sweep owns the phone), and the
-offer. Only the last one accepts a tap. It is on Home (top of Quick Actions, full width — its job
-needs a sentence) and on Servers (directly under "Test all"). The Servers long-hold still opens the
-same flow through the same method.
+offer. Only the last one accepts a tap. On Home it sits directly under the hero, inside the
+always-visible Connect section — *not* in Quick Actions, which the layout sheet can hide: a connect
+verb that disappears with a preference is the hidden verb this release is about. On Servers it sits
+directly under "Test all". Both are full width, because the subtitle is a sentence. The Servers
+long-hold still opens the same flow through the same method.
 
 ## ۴. The jitter the reader never saw
 
