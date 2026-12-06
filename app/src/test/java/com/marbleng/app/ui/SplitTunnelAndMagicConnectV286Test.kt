@@ -49,11 +49,13 @@ class SplitTunnelAndMagicConnectV286Test {
         // preference is the hidden verb this release exists to remove, so the button lives in the
         // always-visible Connect section — after the hero and before the presets.
         val home = source("ui/HomeScreen.kt")
-        val connectSection = home.split("HomeSection.CONNECT ->", 1)[1]
-            .split("HomeSection.PRESETS ->", 1)[0]
+        // `substringAfter`/`substringBefore`, not `split(x, 1)`: the two-argument overload of
+        // String.split takes `ignoreCase`, so `split(marker, 1)` is a Boolean, not a limit.
+        val connectSection = home.substringAfter("HomeSection.CONNECT ->", "")
+            .substringBefore("HomeSection.PRESETS ->")
         assertTrue("the Home button moved out of Connect", "MarbleMagicConnectButton(" in connectSection)
-        val shortcutsSection = home.split("HomeSection.SHORTCUTS ->", 1)[1]
-            .split("HomeSection.", 1)[0]
+        // SHORTCUTS is the last section in the `when`, so the remainder of the file is its body.
+        val shortcutsSection = home.substringAfter("HomeSection.SHORTCUTS ->", "")
         assertFalse("the Home button is in a hideable section", "MarbleMagicConnectButton(" in shortcutsSection)
     }
 

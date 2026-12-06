@@ -2606,6 +2606,7 @@ private val FaLexicon: Map<String, String> = mapOf(
     "Show Tab Labels" to "نمایش اسم تب‌ها",
     "Show active status indicator on the fourth tab" to "نشان وضعیت فعال رو روی تب چهارم نشون بده",
     "Show clipboard import, QR scanner, Smart Rank and Censorship Lab" to "کلیپبورد، اسکنر QR، رتبهبندی هوشمند و آزمایشگاه سانسور رو نشون بده",
+    "Show Smart Rank and the Censorship Lab" to "رتبه‌بندی هوشمند و آزمایشگاه سانسور رو نشون بده",
     "Show live throughput and session/total usage card" to "کارت سرعت لحظه‌ای و مصرف نشست/کل رو نشون بده",
     "Show real-time ping and throughput in the status bar notification" to "پینگ و سرعت لحظه‌ای رو تو اعلان نوار وضعیت نشون بده",
     "Show scannable QR code for this server" to "کد QR قابل اسکن برای این سرور نشون بده",
