@@ -1,5 +1,6 @@
 package com.marbleng.app.model
 
+import com.marbleng.app.core.JitterTruth
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong

@@ -1523,7 +1523,10 @@ class MarbleVpnService : VpnService() {
             "vpnFd" to established.fd,
             "mtu" to mtu,
             "splitMode" to settings.splitTunnelMode.name,
-            "splitPackages" to packages.size,
+            // MARBLE_SPLIT_TUNNEL_V286 — the *plan's* size, not the raw settings string: the two
+            // differ by exactly the entries that were removed (self) or refused (uninstalled).
+            "splitPackages" to plan.packages.size,
+            "splitAllowOnly" to plan.allowOnly,
             "dnsCount" to dnsCount,
             "dnsHijack" to settings.dnsHijackEnabled,
             "ipv6Captured" to ipv6Ok
