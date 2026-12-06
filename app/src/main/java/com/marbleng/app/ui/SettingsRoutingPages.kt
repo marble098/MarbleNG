@@ -1159,10 +1159,20 @@ fun SettingsSplitTunnelPage(
         // MARBLE_ONE_LANGUAGE_V281 — the routing page kept its own bare `AlertDialog`: platform
         // container, platform title voice, platform text buttons, while every other confirmation in
         // the product is the kit's dialog. Same job, same object now.
+        // MARBLE_SPLIT_TUNNEL_V286 — every sentence on this dialog that is not a live number goes
+        // through `trx`.
+        //
+        // It used to branch on a local `persian` flag and carry hardcoded Persian, which made the
+        // dialog the one surface in the product that spoke a language the rest of the app could not
+        // translate, search for or test: `PersianCoverageV233Test` walks the dictionary, and copy
+        // that never enters it is copy nobody checks. The list row below is the documented
+        // exception — it composes a *count* with the phrase "local suggestions", and `faDigits`
+        // needs the two halves separately — so its English half is a whole sentence and its Persian
+        // half is the same sentence with the number already set.
         MarbleAlertDialog(
-            title = if (persian) "بررسی برنامه‌های پیشنهادی" else "Review suggested apps",
+            title = trx("Review suggested apps"),
             onDismiss = { reviewDomestic = false },
-            confirmLabel = if (persian) "تأیید خروج از VPN" else "Confirm bypass",
+            confirmLabel = trx("Confirm bypass"),
             confirmEnabled = approvedDomestic.isNotEmpty(),
             onConfirm = {
                 val latest = repo.settings
@@ -1175,12 +1185,10 @@ fun SettingsSplitTunnelPage(
                 ))
                 reviewDomestic = false
             },
-            dismissLabel = if (persian) "انصراف" else "Cancel",
+            dismissLabel = trx("Cancel"),
             body = {
                 Column(Modifier.heightIn(max = (LocalConfiguration.current.screenHeightDp * 0.55f).dp).verticalScroll(rememberScrollState())) {
-                    Text(if (persian)
-                        "این بررسی فقط روی گوشی انجام می‌شود و همهٔ برنامه‌های ایرانی را تضمین نمی‌کند. با تأیید، برنامه‌های زیر بدون VPN کار می‌کنند. فهرست قبلی در حالت «فقط انتخاب‌شده‌ها» جایگزین می‌شود. برای اعمال، اتصال را دوباره برقرار کنید."
-                    else "Checked locally; this is not a complete nationality detector. Confirming lets these apps bypass the VPN. An existing only-selected list will be replaced. Reconnect to apply.")
+                    Text(trx("Checked locally; this is not a complete nationality detector. Confirming lets these apps bypass the VPN. An existing only-selected list is replaced, and the tunnel is rebuilt on the spot."))
                     domesticApps.forEach { app ->
                         MarbleSwitchRow(
                             title = app.label, subtitle = app.packageName,
@@ -1191,9 +1199,9 @@ fun SettingsSplitTunnelPage(
                             }
                         )
                     }
-                    if (domesticApps.isEmpty()) Text(if (persian)
-                        "برنامهٔ شناخته‌شده‌ای پیدا نشد؛ می‌توانید دستی انتخاب کنید."
-                    else "No known matches; you can select apps manually.")
+                    if (domesticApps.isEmpty()) {
+                        Text(trx("No known matches; you can select apps manually."))
+                    }
                 }
             }
         )
@@ -1265,11 +1273,17 @@ fun SettingsSplitTunnelPage(
         item(key = "domestic-app-review") {
             MarbleCard {
                 MarbleListItem(
-                    title = if (persian) "بررسی محلی برنامه‌های ایرانی" else "Review domestic apps",
-                    subtitle = if (!appsLoaded) {
-                        if (persian) "در حال خواندن برنامه‌های قابل مشاهده…" else "Reading visible apps…"
-                    } else if (persian) "${faDigits(domesticApps.size.toString())} پیشنهاد • بدون ارسال اطلاعات • تأیید پیش از اعمال"
-                    else "${domesticApps.size} local suggestions • Review before bypass",
+                    title = trx("Review domestic apps"),
+                    subtitle = when {
+                        !appsLoaded -> trx("Reading visible apps…")
+                        // The count is a live number: Persian digits, an isolated run, and the
+                        // sentence around it from the dictionary (see `faDigits`).
+                        else -> if (persian) {
+                            "${faDigits(domesticApps.size.toString())} پیشنهاد • بدون ارسال اطلاعات • تأیید پیش از اعمال"
+                        } else {
+                            "${domesticApps.size} local suggestions • Review before bypass"
+                        }
+                    },
                     glyph = MarbleGlyph.ROUTE,
                     iconTint = colors.secondary,
                     enabled = appsLoaded,

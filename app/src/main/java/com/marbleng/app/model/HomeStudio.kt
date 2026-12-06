@@ -58,7 +58,11 @@ enum class HomeSection(val id: String, val title: String, val hint: String) {
     SHORTCUTS(
         id = "shortcuts",
         title = "Quick Actions",
-        hint = "Show clipboard import, QR scanner, Smart Rank and Censorship Lab"
+        // MARBLE_MAGIC_CONNECT_V286 — the hint named two verbs V260 removed from this row (the
+        // clipboard and the scanner live in the warm-up and the header) and it missed the third:
+        // "Smart Rank" ranks without connecting, and magic connect — the one-tap rank-and-dial — is
+        // deliberately *not* here, because this section can be hidden and a connect verb cannot be.
+        hint = "Show Smart Rank and the Censorship Lab"
     );
 
     companion object {

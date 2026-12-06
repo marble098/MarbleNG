@@ -1,5 +1,6 @@
 package com.marbleng.app.model
 
+import com.marbleng.app.core.JitterTruth
 import org.json.JSONObject
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -90,6 +91,16 @@ data class BenchmarkResult(
     val spikePercent: Double = 0.0,
     val loadedLatencyMs: Double = 0.0,
     val failureReason: String = "",
+    /**
+     * MARBLE_JITTER_WINDOW_V286 — how many adjacent RTT deltas produced [jitterMs], or -1 when the
+     * benchmark predates the field (a row read from disk written by V285 or earlier).
+     *
+     * A reader that wants to know whether a jitter is publishable must compare *deltas* with
+     * [JitterTruth.BENCHMARK_MIN_DELTAS]; comparing sample counts was one sample short by
+     * construction, which is why the Home tile and the Servers row disagreed about the same
+     * benchmark.
+     */
+    val jitterDeltas: Int = -1,
     val tcpHandshakeSuccessRatio: Double = 0.0,
     val handshakeAttempts: Int = 0,
     val measuredAtMs: Long = 0L
@@ -120,6 +131,7 @@ data class BenchmarkResult(
         put("spikePercent", spikePercent)
         put("loadedLatencyMs", loadedLatencyMs)
         put("failureReason", failureReason)
+        put("jitterDeltas", jitterDeltas)
         put("tcpHandshakeSuccessRatio", tcpHandshakeSuccessRatio)
         put("handshakeAttempts", handshakeAttempts)
         put("measuredAtMs", measuredAtMs)
@@ -152,6 +164,7 @@ data class BenchmarkResult(
             spikePercent = o.optDouble("spikePercent"),
             loadedLatencyMs = o.optDouble("loadedLatencyMs"),
             failureReason = o.optString("failureReason"),
+            jitterDeltas = if (o.has("jitterDeltas")) o.optInt("jitterDeltas", -1) else -1,
             tcpHandshakeSuccessRatio = o.optDouble("tcpHandshakeSuccessRatio"),
             handshakeAttempts = o.optInt("handshakeAttempts"),
             measuredAtMs = o.optLong("measuredAtMs")
@@ -748,8 +761,29 @@ object PingBudget {
 
     fun samples(value: Int): Int = value.coerceIn(SAMPLES_MIN, SAMPLES_MAX)
 
-    /** At least two successful observations are needed to estimate jitter. */
-    fun jitterSamples(value: Int): Int = maxOf(2, samples(value))
+    /**
+     * MARBLE_JITTER_WINDOW_V286 — how many samples a probe that promises a jitter has to collect.
+     *
+     * V285 made jitter one honest statistic ([JitterTruth]) but left the *collection* untouched, and
+     * the two disagreed. A probe drops the cold head of its sample list, so `n` collected samples
+     * left `n − 1` warm readings, which carry `n − 2` adjacent deltas — and
+     * [JitterTruth.BENCHMARK_MIN_DELTAS] = 3 of those is the smallest chain that may publish a
+     * number. Two samples, the V285 floor, could therefore never publish: every "Test all" row
+     * carried `jitterMs = -1` and both the Servers list and Home printed a dash however often the
+     * library was measured.
+     *
+     * [JITTER_SAMPLE_FLOOR] is that arithmetic written down once: one cold sample + one sample to
+     * close the first delta pair + [JitterTruth.BENCHMARK_MIN_DELTAS] deltas. The ceiling is the
+     * `tunnelRttBatch` socket bound (a batch reuses one handshake and refuses more than eight
+     * requests), so a hostile settings blob cannot ask for a batch that cannot exist.
+     */
+    val JITTER_SAMPLE_FLOOR: Int = JitterTruth.BENCHMARK_MIN_DELTAS + 2
+
+    fun jitterSamples(value: Int): Int =
+        maxOf(JitterTruth.BENCHMARK_MIN_DELTAS + 2, samples(value)).coerceAtMost(JITTER_SAMPLE_CEILING)
+
+    /** The largest batch a real-delay batch can carry ([SocksHttpClient.tunnelRttBatch]). */
+    const val JITTER_SAMPLE_CEILING: Int = 8
 
     fun concurrency(value: Int): Int = value.coerceIn(CONCURRENCY_MIN, CONCURRENCY_MAX)
 

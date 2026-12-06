@@ -42,6 +42,7 @@ import com.marbleng.app.core.RecoveryBackoffPolicy
 import com.marbleng.app.core.ResolverEvidencePolicy
 import com.marbleng.app.core.RuntimeDiagnostics
 import com.marbleng.app.core.SocksHttpClient
+import com.marbleng.app.core.SplitTunnelPolicy
 import com.marbleng.app.core.ConnectionNotificationState
 import com.marbleng.app.core.ConnectionStatus
 import com.marbleng.app.core.NotificationCopy
@@ -75,6 +76,7 @@ import com.marbleng.app.core.XrayStartFailure
 import com.marbleng.app.core.coreEngine
 import com.marbleng.app.model.AppSettings
 import com.marbleng.app.model.ProxyProfile
+import com.marbleng.app.model.SplitTunnelMode
 import com.marbleng.app.nativebridge.HevTunnel
 import com.marbleng.app.nativebridge.Tun2SocksTunnel
 import java.io.Closeable
@@ -135,7 +137,25 @@ class MarbleVpnService : VpnService() {
         private const val ROUTE_JITTER_TRIGGER_MS = 25
         private const val ROUTE_JITTER_RELEASE_MS = 12
 
-        private const val ROUTE_WINDOW_SIZE = 12
+        /**
+         * MARBLE_JITTER_WINDOW_V286 — the window is four full bursts, not three.
+         *
+         * [JitterTruth.LIVE_MIN_DELTAS] is eight adjacent deltas, and the cold mark is what decides
+         * how many bursts that costs. Each burst is published as one cold head and three warm
+         * readings, and a delta is only counted between two warm neighbours, so one burst yields
+         * exactly two deltas and the boundary between two bursts yields none:
+         *
+         *     burst 1                burst 2                burst 3
+         *     C  w──w──w      |      C  w──w──w      |      C  w──w──w      …
+         *        └1─┘└2─┘  (gap)       └1─┘└2─┘  (gap)       └1─┘└2─┘
+         *
+         * Four bursts are therefore eight deltas — sixteen samples — and three are only six, which
+         * is exactly why V238's twelve-slot window could never publish: it held three bursts and
+         * the count stopped at six, short of the floor, for the life of the session. That is the
+         * reader's "jitter never appears". Twenty slots hold a complete warm chain plus the failed
+         * samples a real window carries.
+         */
+        private const val ROUTE_WINDOW_SIZE = 20
 
         /**
          * MARBLE_ROUTE_PROBE_MULTI_TARGET_V197 — how many literal targets a pivot races at once.
@@ -177,7 +197,20 @@ class MarbleVpnService : VpnService() {
             "cp.cloudflare.com" to "/generate_204",
             "www.google.com" to "/generate_204"
         )
-        private const val LIVE_RTT_BURST_SAMPLES = 3
+        /**
+         * MARBLE_JITTER_WINDOW_V286 — four samples, so that every burst carries a chain.
+         *
+         * The head of a burst is cold (it follows the multi-second gap and pays a fresh handshake)
+         * and a cold sample breaks the delta chain, so only the readings behind it can pair: three
+         * samples leave two deltas, four leave three. So a burst contributes two or three deltas
+         * rather than one or two, and the eight a live jitter needs cost three or four cycles instead
+         * of five to eight — the difference between a number and a dash on a link measured every
+         * 30 s (see [ROUTE_WINDOW_SIZE], which holds five full bursts).
+         *
+         * The cost is one extra HTTPS request per cycle, well inside the shield's 30-per-minute
+         * budget, and every sample stays inside the 20-slot window.
+         */
+        private const val LIVE_RTT_BURST_SAMPLES = 4
         private const val LIVE_RTT_BURST_GAP_MS = 45L
         private const val LIVE_RTT_TIMEOUT_MS = 1_250
         private const val LIVE_DOMAIN_RTT_TIMEOUT_MS = 3_500
@@ -1337,6 +1370,27 @@ class MarbleVpnService : VpnService() {
         }
     }
 
+    /**
+     * MARBLE_SPLIT_TUNNEL_V286 — every package the device will admit to having.
+     *
+     * This exists for one sentence: "only these apps" with *none* chosen. Android cannot say that
+     * with an allow-list of zero entries (an unset list means every app), so the only way to build
+     * a tunnel nobody uses is to name every app as excluded. The list is what `PackageManager`
+     * returns under this app's `<queries>` declaration — launcher-intent apps — which is also
+     * exactly the set of apps a person can open, so it is the honest bound of the sentence.
+     *
+     * `null` on failure, never an empty list: the difference matters to the plan, which says in
+     * the log when it could not read the list rather than pretending zero apps exist.
+     */
+    private fun installedPackagesForSplitTunnel(): List<String>? = runCatching {
+        packageManager.getInstalledPackages(0)
+            .mapNotNull { it.packageName }
+            .filter { it.isNotBlank() }
+            .distinct()
+    }.onFailure {
+        diag.error("TUN", "split-installed-list-failed", it)
+    }.getOrNull()
+
     private fun establishTun(profile: ProxyProfile, session: String, settings: AppSettings): Boolean {
         val app = application as MarbleApplication
         val mtu = app.repo.intelligence.adaptiveMtu(profile, settings)
@@ -1378,44 +1432,78 @@ class MarbleVpnService : VpnService() {
             return false
         }
 
-        val packages = settings.splitTunnelPackages
-            .split(',', '\n', '\r', ';', ' ')
-            .map(String::trim)
-            .filter { it.isNotBlank() && it != packageName }
-            .distinct()
+        // MARBLE_SPLIT_TUNNEL_V286 — the P0 fix. One mode, one kind of call.
+        //
+        // V281 disallowed this app before it allowed the selected ones, and Android forbids that
+        // pair on a single Builder: every addAllowedApplication threw, the throw was logged and
+        // swallowed, and ONLY_SELECTED quietly tunnelled every app on the device. [SplitTunnelPolicy]
+        // decides the shape — allow-only or disallow-only, never both — and this block only carries
+        // the decision out, so the mistake cannot be made again by editing a `when` here.
+        val chosen = SplitTunnelPolicy.parsePackages(settings.splitTunnelPackages, packageName)
+        val plan = SplitTunnelPolicy.plan(
+            mode = settings.splitTunnelMode,
+            selected = chosen,
+            selfPackage = packageName,
+            // Only the "nothing chosen" rule needs the installed list, and it must be decided from
+            // the *parsed* set: a stored string of separators parses to nothing at all and means
+            // the same thing a blank one does.
+            installedPackages = if (
+                settings.splitTunnelMode == SplitTunnelMode.ONLY_SELECTED && chosen.isEmpty()
+            ) {
+                installedPackagesForSplitTunnel()
+            } else {
+                null
+            }
+        )
+        diag.event(
+            "TUN",
+            "split-tunnel",
+            "session" to session,
+            "mode" to settings.splitTunnelMode.name,
+            "plan" to SplitTunnelPolicy.describe(settings.splitTunnelMode, plan)
+        )
 
         var policyOk = true
-        when (settings.splitTunnelMode) {
-            com.marbleng.app.model.SplitTunnelMode.ONLY_SELECTED -> {
-                // MARBLE_SPLIT_TUNNEL_V281 — only-selected with an empty list is valid: no app
-                // uses the tunnel, every app bypasses. The old code refused to connect entirely,
-                // which made the feature look broken. Self is disallowed below so the VPN app
-                // itself never loops through the tunnel. Each addAllowedApplication is attempted
-                // individually; one unavailable package never kills the connection.
-                policyOk = runCatching { builder.addDisallowedApplication(packageName) }
-                    .onFailure { diag.error("TUN", "self-disallow-failed", it, "session" to session) }
-                    .isSuccess
-                packages.forEach { pkg ->
-                    runCatching { builder.addAllowedApplication(pkg) }
-                        .onFailure { diag.error("TUN", "split-allow-failed", it, "package" to pkg, "session" to session) }
-                }
+        var refused = 0
+        plan.packages.forEach { pkg ->
+            val result = if (plan.allowOnly) {
+                runCatching { builder.addAllowedApplication(pkg) }
+            } else {
+                runCatching { builder.addDisallowedApplication(pkg) }
             }
-            com.marbleng.app.model.SplitTunnelMode.BYPASS_SELECTED -> {
-                policyOk = runCatching { builder.addDisallowedApplication(packageName) }
-                    .onFailure { diag.error("TUN", "self-disallow-failed", it, "session" to session) }
-                    .isSuccess
-                packages.forEach { pkg ->
-                    runCatching { builder.addDisallowedApplication(pkg) }
-                        .onFailure { diag.error("TUN", "split-bypass-stale", it, "package" to pkg, "session" to session) }
-                }
-            }
-            com.marbleng.app.model.SplitTunnelMode.ALL_APPS -> {
-                policyOk = runCatching { builder.addDisallowedApplication(packageName) }
-                    .onFailure { diag.error("TUN", "self-disallow-failed", it, "session" to session) }
-                    .isSuccess
+            result.onFailure { error ->
+                refused++
+                // A package that has been uninstalled since it was chosen is the ordinary case
+                // here, and it must not cost the reader the connection: Android throws
+                // NameNotFoundException from verifyApp for exactly that. The diagnostic keeps the
+                // reason, the code keeps going.
+                diag.error(
+                    "TUN",
+                    if (plan.allowOnly) "split-allow-failed" else "split-disallow-failed",
+                    error,
+                    "package" to pkg,
+                    "session" to session
+                )
             }
         }
+        // The self entry is the one exclusion that is not optional: without it this app's own
+        // upstream traffic would enter the tunnel it is carrying. It is only ever added as a
+        // disallow (allow-only plans leave it out by absence), so a failure here is fatal.
+        if (!plan.allowOnly && packageName !in plan.packages) {
+            policyOk = runCatching { builder.addDisallowedApplication(packageName) }
+                .onFailure { diag.error("TUN", "self-disallow-failed", it, "session" to session) }
+                .isSuccess
+        }
         if (!policyOk) return false
+        if (refused > 0) {
+            diag.event(
+                "TUN", "split-tunnel-refused",
+                "session" to session,
+                "refused" to refused,
+                "of" to plan.packages.size,
+                "allowOnly" to plan.allowOnly
+            )
+        }
 
         val established = runCatching { builder.establish() }
             .onFailure { diag.error("TUN", "establish-exception", it, "session" to session) }
@@ -1435,7 +1523,10 @@ class MarbleVpnService : VpnService() {
             "vpnFd" to established.fd,
             "mtu" to mtu,
             "splitMode" to settings.splitTunnelMode.name,
-            "splitPackages" to packages.size,
+            // MARBLE_SPLIT_TUNNEL_V286 — the *plan's* size, not the raw settings string: the two
+            // differ by exactly the entries that were removed (self) or refused (uninstalled).
+            "splitPackages" to plan.packages.size,
+            "splitAllowOnly" to plan.allowOnly,
             "dnsCount" to dnsCount,
             "dnsHijack" to settings.dnsHijackEnabled,
             "ipv6Captured" to ipv6Ok
@@ -2819,6 +2910,16 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
     }
 
     private fun observeProbeCalm(link: LinkQualityEstimator.Summary) {
+        // MARBLE_JITTER_WINDOW_V286 — the cadence needs no new rule, and this is why.
+        //
+        // [AdaptiveProbeCadence.nextStreak] counts a cycle as calm only when `jitterMs` is in
+        // `0..12`, so a fresh window (`JitterTruth.UNKNOWN_MS` = −1) resets the streak to zero and
+        // the probe keeps the normal interval until a real jitter exists. The reader's "jitter never
+        // appears" was therefore never a cadence problem: it was the window floor (eight deltas that
+        // a three-sample burst could not reach), fixed in `ROUTE_WINDOW_SIZE` and
+        // `LIVE_RTT_BURST_SAMPLES`. A V286 draft clamped the streak here on the belief that an
+        // unknown jitter read as "calm"; it read as the opposite, and the clamp would have slowed
+        // the first cycle instead of speeding it up.
         probeCalmStreak = AdaptiveProbeCadence.nextStreak(
             calm = true,
             currentStreak = probeCalmStreak,
@@ -3068,7 +3169,14 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
 
             if (!accept(firstSample, cold = true)) return values
 
-            if (!accept(firstSample)) return values
+            // MARBLE_JITTER_WINDOW_V286 — the first sample is published once, as cold.
+            //
+            // V238..V285 called `accept(firstSample)` a second time immediately after the cold
+            // publish, so every burst pushed the *same* reading into the window twice: one slot
+            // spent on a sample that was never measured, and one manufactured `|v − v| = 0` delta
+            // that dragged the published jitter toward zero exactly when the path was being honest
+            // about a real change. The burst now publishes its first sample once and measures the
+            // rest.
             while (values.size < wanted && isRouteCurrent(session, generation)) {
                 try {
                     Thread.sleep(LIVE_RTT_BURST_GAP_MS)
@@ -3098,6 +3206,12 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
 
         var host = jitterProbeHost
 
+        // MARBLE_JITTER_WINDOW_V286 — a shield plan owns its own burst size.
+        //
+        // [HighJitterShield] trades burst length for cadence to stay under 30 probes a minute, so a
+        // noisy link asks for more, shorter cycles rather than fewer long ones; overriding it here
+        // would break that budget. On an unwarmed or calm route there is no plan and the burst is
+        // [LIVE_RTT_BURST_SAMPLES] — four samples, one cold head and three warm readings.
         val probeBurst = highJitterPlan?.probeBurst ?: LIVE_RTT_BURST_SAMPLES
         var rttSamples = emptyList<Int>()
         val nowMs = System.currentTimeMillis()
@@ -3339,6 +3453,11 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
             p95LatencyMs = link.p95RttMs, lossPercent = link.lossPercent, spikePercent = link.spikePercent
         )
 
+        // MARBLE_JITTER_WINDOW_V286 — the value and its count are one verdict. `link.jitterSamples`
+        // is the number of *deltas* the cold-aware window holds right now (not a sample count), so
+        // when `jitterMs` is still `JitterTruth.UNKNOWN_MS` the repository receives a non-negative
+        // count beside a negative value and clears the stale number instead of moving the count
+        // beside it. That clearing rule is `updateRouteQuality`'s own, in one place.
         repo.updateRouteQuality(
             quality.latencyMs,
             jitterMs,

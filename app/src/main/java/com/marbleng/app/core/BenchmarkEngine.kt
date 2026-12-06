@@ -631,7 +631,8 @@ class BenchmarkEngine(
         val madLatency: Double = 0.0,
         val lossPercent: Double = 0.0,
         val spikePercent: Double = 0.0,
-        val loadedLatency: Double = 0.0
+        val loadedLatency: Double = 0.0,
+        val jitterDeltas: Int = -1
     )
 
     private fun directProbe(s: AppSettings): Boolean =
@@ -654,6 +655,7 @@ class BenchmarkEngine(
                 score = 0.0,
                 probeKind = kind,
                 jitterMs = result.jitterMs,
+                jitterDeltas = result.jitterDeltas,
                 sampleCount = result.samples,
                 medianJitterMs = result.jitterMs,
                 p95LatencyMs = result.p95Ms,
@@ -675,6 +677,13 @@ class BenchmarkEngine(
                 // A single core URL-test gives latency but cannot produce jitter. Repeat the
                 // quick probe and derive jitter from adjacent successful readings just like the
                 // TCP and real-delay paths do.
+                //
+                // MARBLE_JITTER_WINDOW_V286 — "just like the others" is now literally true: this
+                // path still hand-rolled `latencies.zipWithNext { a, b -> abs(a - b) }.average()`,
+                // the retired definition V285 removed from every other producer. It was the one
+                // remaining source of a *pair-based*, spike-owned jitter in a ranked row: the two
+                // numbers the reader compared came from two different definitions. [JitterTruth]
+                // now answers here too, and `-1` rides through as "not measured".
                 val requested = PingBudget.jitterSamples(s.benchSamples)
                 val results = List(requested) {
                     RouteProbe.urlTest(
@@ -689,11 +698,16 @@ class BenchmarkEngine(
                 } else {
                     val latencies = good.map { it.latencyMs }
                     val sorted = latencies.sorted()
-                    val jitter = latencies.zipWithNext { a, b -> abs(a - b) }.average().takeIf { it.isFinite() } ?: 0.0
+                    val jitter = JitterTruth
+                        .estimate(latencies, JitterTruth.BENCHMARK_MIN_DELTAS)
+                        .takeIf { it >= 0 }
+                        ?.toDouble()
+                        ?: RouteProbe.UNKNOWN_JITTER
                     asBenchmark(RouteProbe.METHOD_URL_TEST, good[good.size / 2]).copy(
                         success = good.size * 100 / requested,
                         latencyMs = sorted[sorted.size / 2],
                         jitterMs = jitter,
+                        jitterDeltas = if (jitter >= 0) JitterTruth.deltas(latencies).size else -1,
                         sampleCount = good.size
                     )
                 }
@@ -728,7 +742,7 @@ class BenchmarkEngine(
         profile.id, profile.name, m.success, m.latency, m.speed, 0.0,
         udpSuccess = m.udpSuccess, interactiveScore = 0.0, streamingScore = 0.0,
         stabilityScore = 0.0, resilienceScore = 0.0,
-        usedMux = usedMux, jitterMs = m.jitter, warmupMs = m.warmup,
+        usedMux = usedMux, jitterMs = m.jitter, jitterDeltas = m.jitterDeltas, warmupMs = m.warmup,
         sampleCount = m.sampleCount, p90LatencyMs = m.p90Latency,
         p95LatencyMs = m.p95Latency, medianJitterMs = m.medianJitter,
         p95JitterMs = m.p95Jitter, madLatencyMs = m.madLatency,
@@ -947,7 +961,8 @@ class BenchmarkEngine(
             (link?.medianIpdvMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
             (link?.p95IpdvMs ?: -1).takeIf { it >= 0 }?.toDouble() ?: 0.0,
             link?.madRttMs?.toDouble() ?: 0.0, link?.lossPercent?.toDouble() ?: (100-success).toDouble(),
-            link?.spikePercent?.toDouble() ?: 0.0
+            link?.spikePercent?.toDouble() ?: 0.0,
+            jitterDeltas = link?.jitterSamples ?: -1
         )
     }
 

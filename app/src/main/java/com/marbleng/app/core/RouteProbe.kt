@@ -73,7 +73,21 @@ object RouteProbe {
         val injectedResetSuspected: Boolean = false,
         val silentTimeoutSuspected: Boolean = false,
         val survivalVerified: Boolean = false,
-        val bytesTransferred: Long = 0L
+        val bytesTransferred: Long = 0L,
+
+        /**
+         * MARBLE_JITTER_WINDOW_V286 — true when the head of the sample list was a cold handshake.
+         *
+         * The head is still in [samples] and still in [latencyMs]'s accounting, but it is not part of
+         * the *chain*: the mean, the median and the jitter are all computed from the warm readings
+         * behind it, and [jitterDeltas] counts only their adjacent differences. A reader that wants
+         * to know whether [samples] can carry a publishable jitter reads [jitterDeltas], not this
+         * flag — the flag only says the two numbers disagree by exactly one reading.
+         */
+        val coldSample: Boolean = false,
+
+        /** How many adjacent deltas [jitterMs] was built from; -1 when it was not measured. */
+        val jitterDeltas: Int = -1
     )
 
     fun verifyRouteSurvival(
@@ -354,13 +368,29 @@ object RouteProbe {
                 failureReason = "all-failed"
             )
         }
-        val considered = if (warmupDiscarded && times.size >= 3) times.drop(1) else times
+        // MARBLE_JITTER_WINDOW_V286 — a warm-up sample is *kept* for the chain and excluded from the
+        // mean, the same rule the live tunnel uses. V285 dropped it outright, which cut one delta out
+        // of every on-demand probe and made `BENCHMARK_MIN_DELTAS` unreachable for a three-sample
+        // batch. It is also published on [ProbeResult.coldSample] so the tile's own arithmetic can
+        // count the deltas that really exist instead of guessing from the sample count.
+        val dropped = if (warmupDiscarded && times.size >= 3) 1 else 0
+        val considered = if (dropped == 1) times.drop(1) else times
         val sorted = considered.sorted()
         val median = sorted[sorted.size / 2]
         // MARBLE_JITTER_TRUTH_V285 — a jitter needs a warm chain and the shared trimmed mean.
         // `|a − b|` over a pair is not a statistic: it is why a two-sample probe could print a
         // confident 180 ms. [JitterTruth] answers -1 ("not measured") until three deltas exist.
-        val jitter = JitterTruth.estimate(considered).takeIf { it >= 0 }?.toDouble() ?: UNKNOWN_JITTER
+        //
+        // MARBLE_JITTER_WINDOW_V286 — and the chain is measured over the *warm* readings only. The
+        // cold head stays in `times` for the attempt/success accounting, but its cost is a
+        // handshake rather than the path, and pairing it with the next reading is exactly how the
+        // old probe manufactured hundreds of milliseconds of jitter out of a fresh connection.
+        val chain = JitterTruth.deltas(considered)
+        val jitter = JitterTruth
+            .aggregate(chain, JitterTruth.BENCHMARK_MIN_DELTAS)
+            .takeIf { it >= 0 }
+            ?.toDouble()
+            ?: UNKNOWN_JITTER
         val p95Index = ((sorted.size - 1) * 0.95).toInt().coerceIn(0, sorted.lastIndex)
         return ProbeResult(
             method = method,
@@ -372,7 +402,9 @@ object RouteProbe {
             maxMs = sorted.last(),
             p95Ms = sorted[p95Index],
             lossPercent = (rounds - times.size).toDouble() * 100.0 / rounds,
-            tcpHandshakeMs = if (method == "TCP") median else 0.0
+            tcpHandshakeMs = if (method == "TCP") median else 0.0,
+            coldSample = dropped == 1,
+            jitterDeltas = if (jitter >= 0) chain.size else -1
         )
     }
 
@@ -1256,6 +1288,12 @@ object RouteProbe {
 
         val attempts = if (rounds > 1) CONSECUTIVE_FAILURES_BEFORE_ABANDON else 1
 
+        // MARBLE_JITTER_WINDOW_V286 — two live samples that happen to measure the same millisecond
+        // are two samples, not one. V285 deduped `published` *by value* (`ms !in published`), which
+        // silently threw away every repeat of an identical reading — exactly the steady path whose
+        // jitter a reader wants to read as a small number — and left the chain one delta short of
+        // the floor on a fast route. The list is a fallback for a batch that reported no samples of
+        // its own, so it is bounded by position now, exactly like `times`.
         val published = ArrayList<Double>(rounds)
         var result: TunnelRttBatch? = null
         repeat(attempts) { attempt ->
@@ -1268,7 +1306,7 @@ object RouteProbe {
                     timeoutMs = budget,
                     spacingMs = sampleSpacingMs,
                     onSample = { ms ->
-                        if (ms.isFinite() && ms > 0.0 && published.size < rounds && ms !in published) {
+                        if (ms.isFinite() && ms > 0.0 && published.size < rounds) {
                             published += ms
                         }
                         runCatching { onSample?.invoke(ms) }

@@ -235,6 +235,9 @@ fun HomeScreen(
         liveJitterMs = repo.liveJitterMs,
         liveJitterSamples = repo.liveJitterSamples,
         benchmarkedJitterMs = heroBenchmark?.jitterMs,
+        // MARBLE_JITTER_WINDOW_V286 — the benchmark's own delta count, not its sample count: the
+        // tile and the Servers row now grade the same measurement with the same arithmetic.
+        benchmarkJitterDeltas = heroBenchmark?.jitterDeltas ?: -1,
         benchmarkSampleCount = heroBenchmark?.sampleCount ?: 0,
         benchmarkSuccessPercent = heroBenchmark?.success ?: 0
     )
@@ -398,6 +401,29 @@ fun HomeScreen(
                         onOpenLogs = { showQuickLogs = true },
                         onOpenRoute = onOpenServers
                     )
+
+                    // MARBLE_MAGIC_CONNECT_V286 — one tap, the whole library measured, the winner
+                    // dialled. It lives *here*, under the hero and inside the always-visible
+                    // Connect section, rather than in Quick Actions: Quick Actions is a section the
+                    // reader can hide, and a connect verb that disappears with a layout preference
+                    // is exactly the "hidden verb" this release exists to remove. Full width
+                    // because its subtitle ("measures every server, then connects to the winner")
+                    // is a sentence, and a sentence in a third of a row is a clipped paragraph.
+                    // It is absent only while the library is empty — the warm-up above is then the
+                    // page's one job, and a button that can only say "add a server first" is noise.
+                    if (!showWarmup) {
+                        MarbleMagicConnectButton(
+                            onClick = { repo.magicConnect(onConnect) },
+                            busy = repo.magicConnectInFlight,
+                            connecting = connecting,
+                            enabled = repo.profiles.isNotEmpty() &&
+                                !repo.probeActive && !repo.probeCancelling,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = MarbleSpace.MD.dp),
+                            tag = "home-magic-connect"
+                        )
+                    }
                 }
 
                 HomeSection.PRESETS -> item(key = "home-presets") {

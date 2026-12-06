@@ -74,6 +74,15 @@ object HomeHeroStudio {
      * of the selected route*, the only measurement available before connection. It returns -1
      * when there is none so the tile can print a dash
      * instead of a confident zero.
+     *
+     * MARBLE_JITTER_WINDOW_V286 — the offline half counts **deltas**, not samples.
+     *
+     * V261..V285 counted successful *samples* and compared them with a **delta** floor, so a probe
+     * that produced a real number from `1 + MIN_BENCHMARK_JITTER_SAMPLES` readings (the smallest
+     * batch that may publish one) was counted one short and printed a dash, while the very same
+     * benchmark's `jitterMs` was accepted on the Servers row — one measurement, two verdicts. The
+     * probe now reports its own delta count, and [benchmarkKeyCount] reads it; the old arithmetic is
+     * only the fallback for a benchmark written before that field existed.
      */
     fun jitter(
         connected: Boolean,
@@ -81,18 +90,53 @@ object HomeHeroStudio {
         benchmarkedJitterMs: Double?,
         liveJitterSamples: Int = 0,
         benchmarkSampleCount: Int = 0,
-        benchmarkSuccessPercent: Int = 100
+        benchmarkSuccessPercent: Int = 100,
+        benchmarkJitterDeltas: Int = -1
     ): Int = when {
         // Never show a stale offline benchmark as if it described the live tunnel. Eight observed
         // inter-probe deltas are the warm-up floor used by the live jitter reducer.
         connected && liveJitterSamples >= MIN_LIVE_JITTER_SAMPLES && liveJitterMs >= 0 -> liveJitterMs
         connected -> -1
-        benchmarkSampleCount >= MIN_BENCHMARK_JITTER_SAMPLES &&
-            benchmarkSampleCount * benchmarkSuccessPercent.coerceIn(0, 100) / 100.0 >=
-                MIN_BENCHMARK_JITTER_SAMPLES &&
-            benchmarkedJitterMs != null && benchmarkedJitterMs.isFinite() && benchmarkedJitterMs >= 0.0 ->
-            benchmarkedJitterMs.toInt()
+        benchmarkedJitterMs != null && benchmarkedJitterMs.isFinite() && benchmarkedJitterMs >= 0.0 &&
+            benchmarkKeyCount(
+                sampleCount = benchmarkSampleCount,
+                successPercent = benchmarkSuccessPercent,
+                deltas = benchmarkJitterDeltas
+            ) >= MIN_BENCHMARK_JITTER_SAMPLES -> benchmarkedJitterMs.toInt()
         else -> -1
+    }
+
+    /**
+     * The adjacent deltas a benchmark really carries.
+     *
+     * MARBLE_JITTER_WINDOW_V286 — the tile used to ask whether a benchmark had
+     * `MIN_BENCHMARK_JITTER_SAMPLES` successful *samples*, but a jitter is published from adjacent
+     * **deltas**: `n` warm samples carry `n − 1` of them, and the cold handshake at the head of a
+     * probe pairs with nothing. So a five-sample probe (the smallest batch that may publish a
+     * jitter) was counted as five and passed, while a four-success probe that really did produce a
+     * number was counted as four and could pass or fail depending on a rounding. Worse, the same
+     * benchmark's `jitterMs` was accepted on the Servers row — one measurement, two verdicts.
+     *
+     * The probe now reports its own delta count ([benchmarkJitterDeltas]); this function only
+     * reconstructs it from the sample arithmetic for data written before that field existed, where
+     * the safest reading is "every successful reading could pair, minus the head that cannot".
+     *
+     * The comparison against it is `>=`, not `>`, because a delta count is exactly what the probe
+     * published *from*: [JitterTruth] refuses to produce a number below
+     * [JitterTruth.BENCHMARK_MIN_DELTAS] deltas, so a benchmark that carries a jitter at all
+     * carries at least that many. Comparing with `>` would reject the smallest legitimate chain and
+     * put the dash back on every five-sample probe.
+
+     */
+    fun benchmarkKeyCount(
+        sampleCount: Int,
+        successPercent: Int,
+        deltas: Int
+    ): Int {
+        if (deltas >= 0) return deltas
+        if (sampleCount <= 0) return 0
+        val successes = (sampleCount.toLong() * successPercent.coerceIn(0, 100) / 100L).toInt()
+        return (successes - 1).coerceAtLeast(0)
     }
 
     /**

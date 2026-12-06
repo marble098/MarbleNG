@@ -548,9 +548,30 @@ fun ServersScreen(
                             if (repo.probeActive || repo.probeCancelling) {
                                 repo.cancelProbes()
                             } else {
-                                repo.smart { best -> onConnect(best) }
+                                // MARBLE_MAGIC_CONNECT_V286 — the hold is the same flow as the
+                                // button below, not a second implementation of it.
+                                repo.magicConnect(onConnect)
                             }
                         }
+                    )
+                }
+
+                // MARBLE_MAGIC_CONNECT_V286 — the reader's own ask, on its own line: rank the whole
+                // library and connect to the winner in one tap. It sits directly under "Test all"
+                // because the two verbs are the page's pair — measure everything, or measure and
+                // connect — and it names its job while it runs instead of leaving the reader to
+                // guess whether the tap did anything.
+                item(key = "servers-magic-connect") {
+                    MarbleMagicConnectButton(
+                        onClick = { repo.magicConnect(onConnect) },
+                        busy = repo.magicConnectInFlight,
+                        connecting = repo.state == "CONNECTING",
+                        enabled = allProfiles.isNotEmpty() &&
+                            !repo.probeActive && !repo.probeCancelling,
+                        modifier = Modifier.fillMaxWidth(),
+                        // Its own tag: two doors to one flow still need two handles, or a UI test
+                        // that finds "magic-connect" cannot say *which* page it found.
+                        tag = "servers-magic-connect"
                     )
                 }
 
@@ -1505,6 +1526,13 @@ private fun AddServerPill(onClick: () -> Unit) {
  * and counts `12/79` while it runs is an instruction. Long-press is Auto-Select — measure, then
  * connect to the winner — which is the one behaviour the old circle had and the pill must keep, so
  * the shape, the accent and the haptic are the Expressive ones and only the *word* is new.
+ *
+ * MARBLE_MAGIC_CONNECT_V286 — the hold is a *shortcut* now, not the only way in.
+ *
+ * The reader asked for a button that connects to the best server, and the honest answer was "press
+ * and hold this one for a second". A hidden verb is not a feature: the page draws
+ * [MarbleMagicConnectButton] on its own line, and the hold still opens the same flow so nobody who
+ * learned it loses it. Both doors call one lambda, so they cannot disagree about what "best" means.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -2443,9 +2471,16 @@ internal fun SourceLibraryCard(
 
 private fun BenchmarkResult?.hasReliableJitter(): Boolean {
     if (this == null || !jitterMs.isFinite() || jitterMs < 0.0) return false
-    val requiredSuccessfulSamples = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
-    return sampleCount >= requiredSuccessfulSamples &&
-        sampleCount * success.coerceIn(0, 100) / 100.0 >= requiredSuccessfulSamples
+    // MARBLE_JITTER_WINDOW_V286 — this was the second copy of the tile's arithmetic, and the copy
+    // is how "one measurement, two verdicts" survived V285: this row counted successful *samples*
+    // against a *delta* floor, so a benchmark Home printed as a number could still print a dash
+    // here (and vice versa on a rounding edge). Both surfaces ask [HomeHeroStudio] now; the
+    // fallback inside it reconstructs the count only for rows written before the field existed.
+    return HomeHeroStudio.benchmarkKeyCount(
+        sampleCount = sampleCount,
+        successPercent = success,
+        deltas = jitterDeltas
+    ) >= HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
 }
 
 @Composable

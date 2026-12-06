@@ -126,6 +126,7 @@ import com.marbleng.app.ui.theme.MarbleWash
 import com.marbleng.app.ui.theme.MarbleControlShape
 import com.marbleng.app.ui.theme.MarbleFieldShape
 import com.marbleng.app.ui.theme.MarbleRowIconShape
+import com.marbleng.app.ui.theme.MarbleSelectionRung
 import com.marbleng.app.ui.theme.MarbleSheetShape
 import com.marbleng.app.ui.theme.MarbleSpec
 import com.marbleng.app.ui.theme.MarbleTheme
@@ -2044,4 +2045,112 @@ fun MarbleSlider(
             inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
         )
     )
+}
+
+/**
+ * MARBLE_MAGIC_CONNECT_V286 — one tap that ranks the whole library and connects to the winner.
+ *
+ * The hard part is not the probe, it is the *sentence*. A button that says "Connect" and then
+ * measures sixty servers for half a minute has lied about what it is doing, and a button that says
+ * "Magic" has not said anything at all. So this control always names its current job in the reader's
+ * own words, and every one of those words comes from a state the repository really has:
+ *
+ *  - **Finding the best route** while the ranking runs — with the running-wave glyph the product
+ *    already uses for every other measurement, so it reads as the same activity as "Test all";
+ *  - **Connecting…** once a winner is chosen — the connect is `onConnect`, exactly the path the hero
+ *    pill and every row use, including the VPN consent gate;
+ *  - **Connect to the best** at rest — the promise, with *best* meaning measured rather than stored;
+ *  - **Not now** while a sweep or another task owns the app — disabled, because a second flow is what
+ *    `repo.task()` would reject a second later anyway, and a control that is visibly unavailable is
+ *    better than one that answers with an error toast.
+ *
+ * It is drawn once, in the kit, because the brief asked for it on two pages and two hand-drawn
+ * copies of one control is how the product ended up with three source selectors.
+ */
+@Composable
+fun MarbleMagicConnectButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    busy: Boolean = false,
+    connecting: Boolean = false,
+    enabled: Boolean = true,
+    label: String = "Connect to the best",
+    compact: Boolean = false,
+    tag: String = "magic-connect"
+) {
+    val colors = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
+    val working = busy || connecting
+    val live = enabled && !working
+    val caption = when {
+        busy -> trx("Finding the best route")
+        connecting -> trx("Connecting…")
+        !enabled -> trx("Not now")
+        else -> trx(label)
+    }
+    val container = when {
+        !enabled -> colors.surfaceContainerHighest
+        working -> colors.tertiaryContainer
+        else -> colors.primary
+    }
+    val ink = when {
+        !enabled -> colors.onSurfaceVariant
+        working -> colors.onTertiaryContainer
+        else -> colors.onPrimary
+    }
+    val shape = marbleSelectionMorphShape(
+        selected = working,
+        rung = MarbleSelectionRung.CONTROL
+    )
+    Row(
+        modifier = modifier
+            .heightIn(min = if (compact) 48.dp else MarbleSpec.HERO_BUTTON_HEIGHT_DP.dp)
+            .clip(shape)
+            .background(container)
+            .clickable(enabled = live, role = Role.Button) {
+                haptics.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onClick()
+            }
+            .semantics { contentDescription = caption }
+            .testTag(tag)
+            .padding(horizontal = MarbleSpace.XL.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarbleSpace.MD.dp)
+    ) {
+        if (busy) {
+            MarbleWaveRing(size = 22.dp, color = ink)
+        } else {
+            MarbleGlyphIcon(
+                glyph = if (connecting) MarbleGlyph.LINK else MarbleGlyph.SPARK,
+                color = ink,
+                modifier = Modifier.size(22.dp),
+                weight = 1.25f
+            )
+        }
+        Column(
+            modifier = Modifier.weight(1f, fill = false),
+            verticalArrangement = Arrangement.spacedBy(MarbleSpace.HAIR.dp)
+        ) {
+            Text(
+                text = caption,
+                color = ink,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!compact) {
+                Text(
+                    text = if (enabled) {
+                        trx("Measures every server, then connects to the winner")
+                    } else {
+                        trx("Finish the current measurement first")
+                    },
+                    color = ink.copy(alpha = MarbleVeil.QUIET),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }

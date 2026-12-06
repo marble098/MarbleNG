@@ -1,5 +1,6 @@
 package com.marbleng.app.model
 
+import com.marbleng.app.core.JitterTruth
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -144,9 +145,19 @@ class HomeHeroV261Test {
             benchmarkedJitterMs = null,
             liveJitterSamples = HomeHeroStudio.MIN_LIVE_JITTER_SAMPLES
         ))
+        // MARBLE_JITTER_WINDOW_V286 — the floor counts *deltas*, so the smallest chain that may
+        // publish is `MIN + 1` readings (`n` samples carry `n − 1` adjacent deltas, and the cold
+        // head pairs with nothing). The old `MIN` samples were accepted only because a sample was
+        // being compared with a delta floor.
         assertEquals(40, HomeHeroStudio.jitter(
             connected = false,
             liveJitterMs = 9,
+            benchmarkedJitterMs = 40.0,
+            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES + 1
+        ))
+        assertEquals(-1, HomeHeroStudio.jitter(
+            connected = false,
+            liveJitterMs = 0,
             benchmarkedJitterMs = 40.0,
             benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES
         ))
@@ -154,14 +165,41 @@ class HomeHeroV261Test {
             connected = false,
             liveJitterMs = 0,
             benchmarkedJitterMs = 40.0,
-            benchmarkSampleCount = HomeHeroStudio.MIN_BENCHMARK_JITTER_SAMPLES - 1
+            benchmarkSampleCount = 20,
+            benchmarkSuccessPercent = 10
         ))
+    }
+
+    @Test
+    fun theBenchmarkGateCountsDeltasAndAcceptsTheSmallestPublishableChain() {
+        // MARBLE_JITTER_WINDOW_V286 — the gate reads the probe's own delta count now, and the
+        // comparison is `>=` because `JitterTruth` refuses to publish below
+        // `BENCHMARK_MIN_DELTAS`. A five-sample probe carries four deltas and must pass; a
+        // just-published minimum chain of three must pass; two comes from a pair and must not.
+        assertEquals(4, HomeHeroStudio.benchmarkKeyCount(5, 100, 4))
+        assertEquals(4, HomeHeroStudio.benchmarkKeyCount(9, 100, 4))
+        assertEquals(3, HomeHeroStudio.benchmarkKeyCount(4, 100, 3))
+        assertEquals(40, HomeHeroStudio.jitter(
+            connected = false,
+            liveJitterMs = 0,
+            benchmarkedJitterMs = 40.0,
+            benchmarkSampleCount = 4,
+            benchmarkJitterDeltas = JitterTruth.BENCHMARK_MIN_DELTAS
+        ))
+        // Two is a pair, not a statistic, even when the probe claims it.
         assertEquals(-1, HomeHeroStudio.jitter(
             connected = false,
             liveJitterMs = 0,
             benchmarkedJitterMs = 40.0,
-            benchmarkSampleCount = 20,
-            benchmarkSuccessPercent = 10
+            benchmarkSampleCount = 3,
+            benchmarkJitterDeltas = 2
+        ))
+        assertEquals(40, HomeHeroStudio.jitter(
+            connected = false,
+            liveJitterMs = 0,
+            benchmarkedJitterMs = 40.0,
+            benchmarkSampleCount = 5,
+            benchmarkJitterDeltas = 4
         ))
     }
 

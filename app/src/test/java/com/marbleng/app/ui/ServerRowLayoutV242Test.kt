@@ -196,7 +196,11 @@ class ServerRowLayoutV242Test {
                 bytesPerSecond = 0.0,
                 score = 1.0,
                 jitterMs = 8.4,
-                sampleCount = 3
+                // MARBLE_JITTER_WINDOW_V286 — a publishable jitter is three adjacent deltas,
+                // which is four warm readings. A three-sample row carries two deltas and is
+                // correctly a dash now, so the fixture names the chain it actually had.
+                jitterDeltas = 3,
+                sampleCount = 4
             )
         )
         compose.onNodeWithTag("server-row-jitter-row-1", useUnmergedTree = true).assertExists()
