@@ -31,7 +31,8 @@ class JitterWindowV286Test {
         val considered = listOf(300.0, 41.0, 42.0, 40.0, 43.0)
         val chain = JitterTruth.deltas(considered.drop(1))
         assertEquals(listOf(1.0, 2.0, 3.0), chain)
-        // Four samples carry three deltas: the benchmark floor, and a real number, not UNKNOWN.
+        // The warm readings carry three deltas — the benchmark floor — so the chain publishes a
+        // real number rather than UNKNOWN: this is the shape `PingBudget.jitterSamples` guarantees.
         assertTrue(JitterTruth.isMeasured(JitterTruth.aggregate(chain, JitterTruth.BENCHMARK_MIN_DELTAS)))
     }
 

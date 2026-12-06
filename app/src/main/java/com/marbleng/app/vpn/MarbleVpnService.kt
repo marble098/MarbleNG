@@ -32,7 +32,6 @@ import com.marbleng.app.core.CoreConfigSuperset
 import com.marbleng.app.core.EgressObservationPolicy
 import com.marbleng.app.core.JitterControlPolicy
 import com.marbleng.app.core.LinkDeadlinePolicy
-import com.marbleng.app.core.JitterTruth
 import com.marbleng.app.core.LinkEvidence
 import com.marbleng.app.core.LinkQualityEstimator
 import com.marbleng.app.core.NetworkSnapshot
@@ -142,19 +141,19 @@ class MarbleVpnService : VpnService() {
          * MARBLE_JITTER_WINDOW_V286 — the window is four full bursts, not three.
          *
          * [JitterTruth.LIVE_MIN_DELTAS] is eight adjacent deltas, and the cold mark is what decides
-         * how many bursts that costs. Each burst publishes one cold sample and three warm ones, and
-         * a delta is only counted between two warm neighbours:
+         * how many bursts that costs. Each burst is published as one cold head and three warm
+         * readings, and a delta is only counted between two warm neighbours, so one burst yields
+         * exactly two deltas and the boundary between two bursts yields none:
          *
-         *     burst 1        burst 2        burst 3        burst 4
-         *     C w w w   |   C w w w   |   C w w w   |   C w w w
-         *     (no) (2)  |  (no) (2)   |  (no) (2)   |  (no) (2)
+         *     burst 1                burst 2                burst 3
+         *     C  w──w──w      |      C  w──w──w      |      C  w──w──w      …
+         *        └1─┘└2─┘  (gap)       └1─┘└2─┘  (gap)       └1─┘└2─┘
          *
-         * so one burst yields two deltas *inside* itself, and the boundary between two bursts is
-         * cold and yields nothing. Four bursts are eight deltas — sixteen samples exactly. V238's
-         * twelve slots held three bursts, six deltas, and could never reach the floor at all: the
-         * count climbed to six and stopped, which is the reader's "jitter never appears". Twenty
-         * slots keep a whole warm chain with room for the occasional failed sample, which is what a
-         * real window carries and a threshold is allowed to tolerate.
+         * Four bursts are therefore eight deltas — sixteen samples — and three are only six, which
+         * is exactly why V238's twelve-slot window could never publish: it held three bursts and
+         * the count stopped at six, short of the floor, for the life of the session. That is the
+         * reader's "jitter never appears". Twenty slots hold a complete warm chain plus the failed
+         * samples a real window carries.
          */
         private const val ROUTE_WINDOW_SIZE = 20
 
@@ -201,11 +200,12 @@ class MarbleVpnService : VpnService() {
         /**
          * MARBLE_JITTER_WINDOW_V286 — four samples, so that every burst carries a chain.
          *
-         * The first sample of a burst is cold (it follows the multi-second gap and pays a fresh
-         * handshake) and a cold sample breaks the delta chain, so only the samples *behind* it can
-         * pair: three samples leave two deltas, four leave three. Eight deltas then cost four bursts
-         * instead of eight — and at the degraded cadence the window runs in, that is the difference
-         * between a number and a dash (see [ROUTE_WINDOW_SIZE]).
+         * The head of a burst is cold (it follows the multi-second gap and pays a fresh handshake)
+         * and a cold sample breaks the delta chain, so only the readings behind it can pair: three
+         * samples leave two deltas, four leave three. So a burst contributes two or three deltas
+         * rather than one or two, and the eight a live jitter needs cost three or four cycles instead
+         * of five to eight — the difference between a number and a dash on a link measured every
+         * 30 s (see [ROUTE_WINDOW_SIZE], which holds five full bursts).
          *
          * The cost is one extra HTTPS request per cycle, well inside the shield's 30-per-minute
          * budget, and every sample stays inside the 20-slot window.
@@ -2881,27 +2881,10 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
 
         val repo = (application as MarbleApplication).repo
         val throughput = repo.liveDownBps + repo.liveUpBps
-        if (throughput >= HEAVY_TRAFFIC_BPS) {
-            return tick > 0 && tick % ROUTE_HEAVY_PROBE_TICKS == 0
+        val cadence = when {
+            throughput >= HEAVY_TRAFFIC_BPS -> ROUTE_HEAVY_PROBE_TICKS
+            else -> highJitterProbeCadenceTicks()
         }
-        // MARBLE_JITTER_WINDOW_V286 — an unwarmed chain is a *degraded* link, so it takes the
-        // degraded cadence.
-        //
-        // [AdaptiveProbeCadence] stretches a calm interval up to five times, and "calm" is decided
-        // from a cycle that *had* a jitter. On a fresh route every cycle answers
-        // `JitterTruth.UNKNOWN_MS` — which is not "unsettled", so the calm streak grows from the
-        // first second — and the probe then waited 45 s, then 120 s between bursts while the window
-        // still needed several of them to reach [JitterTruth.LIVE_MIN_DELTAS]. That is the reader's
-        // "jitter is broken": the tile printed a dash for minutes and then, when the cadence finally
-        // caught up, a number. Until the reducer has published a jitter the probe runs at the *fast*
-        // floor instead; it is the same interval the product already uses while the link is
-        // degraded, and it costs at most one minute of warmer probing per session.
-        if (repo.liveJitterMs < 0 || repo.liveJitterSamples < JitterTruth.LIVE_MIN_DELTAS) {
-            val shield = highJitterPlan
-            val cadence = minOf(ROUTE_DEGRADED_PROBE_TICKS, shield?.probeEveryTicks ?: Int.MAX_VALUE)
-            return tick > 0 && tick % cadence.coerceAtLeast(HighJitterShield.MIN_TICKS) == 0
-        }
-        val cadence = highJitterProbeCadenceTicks()
         return tick > 0 && tick % cadence == 0
     }
 
@@ -2924,6 +2907,16 @@ private fun startTelemetry(session: String, port: Int, generation: Int) {
     }
 
     private fun observeProbeCalm(link: LinkQualityEstimator.Summary) {
+        // MARBLE_JITTER_WINDOW_V286 — the cadence needs no new rule, and this is why.
+        //
+        // [AdaptiveProbeCadence.nextStreak] counts a cycle as calm only when `jitterMs` is in
+        // `0..12`, so a fresh window (`JitterTruth.UNKNOWN_MS` = −1) resets the streak to zero and
+        // the probe keeps the normal interval until a real jitter exists. The reader's "jitter never
+        // appears" was therefore never a cadence problem: it was the window floor (eight deltas that
+        // a three-sample burst could not reach), fixed in `ROUTE_WINDOW_SIZE` and
+        // `LIVE_RTT_BURST_SAMPLES`. A V286 draft clamped the streak here on the belief that an
+        // unknown jitter read as "calm"; it read as the opposite, and the clamp would have slowed
+        // the first cycle instead of speeding it up.
         probeCalmStreak = AdaptiveProbeCadence.nextStreak(
             calm = true,
             currentStreak = probeCalmStreak,

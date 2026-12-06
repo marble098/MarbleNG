@@ -101,14 +101,21 @@ minutes:
 - **The cold head.** The first sample after the multi-second cadence gap pays a fresh handshake.
   It was included in the delta chain, so the *gap* was published as jitter. It is now marked cold
   and breaks the chain; the warm samples behind it pair with each other.
-- **Three samples, one delta.** A three-sample burst with a cold head produced exactly one delta, so
-  eight deltas took eight bursts — four minutes. A burst is four samples now: three deltas, three
-  bursts to warm the window. A `HighJitterShield` plan still owns its own burst size, because that
-  plan is trading burst length for cadence under a 30-probes-per-minute budget.
-- **A faster cadence until warm.** `AdaptiveProbeCadence` stretches a calm interval up to five
-  times, and "calm" was decided from a cycle that answered "unknown" — so a fresh route took the
-  slowest cadence precisely while it had nothing to show. An unwarmed chain now takes the degraded
-  interval; after the first publish it behaves exactly as V238 designed.
+- **Three samples, one or two deltas.** A three-sample burst carries a cold head and two warm
+  readings, so it contributes one delta inside itself (two if the next burst's own head were
+  admissible, which it is not). The window held twelve slots — three bursts, six deltas at most,
+  against a floor of eight — so the live jitter could not publish *at all*, which is the reader's
+  "jitter never appears". A burst is four samples now (two or three deltas) and the window is
+  twenty slots, which holds five full bursts: four of them reach the floor with room for a failed
+  sample. A `HighJitterShield` plan still owns its own burst size, because that plan trades burst
+  length for cadence under a 30-probes-per-minute budget.
+- **The cadence needed no change.** A first draft also forced the *degraded* interval until the
+  chain warmed, on the belief that an unpublished jitter read as "calm" to `AdaptiveProbeCadence`.
+  The opposite is true: its calm test is `jitterMs in 0..12`, so `UNKNOWN_MS` (−1) resets the streak
+  and the probe already runs at the normal interval until a real number exists. That draft would
+  have *slowed* the first cycle rather than speeding it up, and a link whose jitter really is too
+  large to publish would have bought itself a probe every 8 s forever. It was reverted, and the
+  reasoning is written down where the cadence is read so it cannot be "fixed" again.
 - **The count travels with the number.** `BenchmarkResult.jitterDeltas` carries the number of
   adjacent deltas the value was computed from (`-1` for a row written before the field existed), and
   the Home hero's gate reads it. Counting samples and comparing with a delta floor was one sample
