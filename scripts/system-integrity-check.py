@@ -5261,7 +5261,10 @@ check(
     "V251 Servers has one sort control, and the vacancy became a measurement",
     "MarbleGlyph.FILTER" in files["serversScreen"]
     and "fun ServersFilterSheet(" in files["serversScreen"]
-    and "repo.smart { best -> onConnect(best) }" in files["serversScreen"]
+    # MARBLE_MAGIC_CONNECT_V286 — the hold and the new button are one flow, so the pin reads the
+    # call both doors make; the ranking itself is unchanged.
+    and "repo.magicConnect(onConnect)" in files["serversScreen"]
+    and "MarbleMagicConnectButton(" in files["serversScreen"]
     # The duplicated dropdown is gone: the sheet owns ordering, and there is no second copy.
     and "sortMenuOpen" not in files["serversScreen"],
 )
@@ -7485,6 +7488,75 @@ check(
     and "## نسخهٔ ۲۸۵" in v285_changelog
     and "حالا چه کار می‌کند؟" in v285_changelog
     and "CHANGELOG.md" in read("AGENTS.md"),
+)
+
+# ---------------------------------------------------------------------------
+# MARBLE_MAGIC_CONNECT_AND_SPLIT_TUNNEL_V286 — one button for "best then connect", a jitter whose
+# chain is warm, and the ONLY_SELECTED P0 that made an allow-list out of a disallow builder.
+# ---------------------------------------------------------------------------
+v286_doc = read("docs/MAGIC_CONNECT_AND_SPLIT_TUNNEL_V286.md")
+v286_policy = read("app/src/main/java/com/marbleng/app/core/SplitTunnelPolicy.kt")
+v286_service = read("app/src/main/java/com/marbleng/app/vpn/MarbleVpnService.kt")
+v286_repo = files["repo"]
+v286_kit = files["marbleComponents"]
+v286_changelog = read("CHANGELOG.md")
+v286_split_test = read("app/src/test/java/com/marbleng/app/core/JitterWindowV286Test.kt")
+v286_persian_test = read("app/src/test/java/com/marbleng/app/ui/MagicConnectPersianV286Test.kt")
+v286_home_model = read("app/src/main/java/com/marbleng/app/model/HomeHero.kt")
+
+check(
+    "V286 split tunnel builds one kind of list, and the chosen mode is an allow-list",
+    "object SplitTunnelPolicy" in v286_policy
+    and "fun plan(" in v286_policy
+    and "SplitTunnelMode.ONLY_SELECTED -> if (selected.isNotEmpty())" in v286_policy
+    and "val plan = SplitTunnelPolicy.plan(" in v286_service
+    # The P0 itself: the mode may no longer choose the builder calls. One plan, one loop, one kind.
+    and "when (settings.splitTunnelMode) {" not in v286_service
+    and "if (plan.allowOnly) {" in v286_service
+    and '\"split-tunnel-refused\"' in v286_service
+    # A settings change that alters membership rebuilds the live tunnel.
+    and "val splitTunnelChanged = previous.splitTunnelMode != v.splitTunnelMode ||" in v286_repo
+    and "previous.splitTunnelPackages != v.splitTunnelPackages" in v286_repo
+    and "splitTunnelChanged" in v286_repo.split("val familyChanged", 1)[1][:400]
+    and "class SplitTunnelV286Test" in v286_split_test,
+)
+
+check(
+    "V286 magic connect is one flow with two doors and a gate released on completion",
+    "fun magicConnect(onConnect: (ProxyProfile) -> Unit): Boolean" in v286_repo
+    and "var magicConnectInFlight by mutableStateOf(false)" in v286_repo
+    and "fun smart(onBest: (ProxyProfile) -> Unit, onDone: () -> Unit = {})" in v286_repo
+    and "postToMain { onDone() }" in v286_repo
+    and "if (!accepted) postToMain { onDone() }" in v286_repo
+    and "fun MarbleMagicConnectButton(" in v286_kit
+    and "MarbleMagicConnectButton(" in files["homeScreen"]
+    and "MarbleMagicConnectButton(" in files["serversScreen"]
+    and "repo.magicConnect(onConnect)" in files["homeScreen"]
+    and "repo.magicConnect(onConnect)" in files["serversScreen"]
+    and "class MagicConnectV286Test" in read("app/src/test/java/com/marbleng/app/model/MagicConnectV286Test.kt"),
+)
+
+check(
+    "V286 the jitter chain is warm, its count travels with the number, and the copy is Persian",
+    "jitterDeltas: Int = -1" in files["models"]
+    and "PingBudget.jitterSamples" in v286_repo
+    and "JITTER_SAMPLE_FLOOR: Int = JitterTruth.BENCHMARK_MIN_DELTAS + 2" in files["models"]
+    and "benchmarkJitterDeltas: Int = -1" in v286_home_model
+    and "if (deltas >= 0) return deltas" in v286_home_model
+    and '"Magic connect • wait for the running measurement to finish" to' in files["persianLexicon"]
+    and "class MagicConnectPersianV286Test" in v286_persian_test
+    and "trx(\"Review suggested apps\")" in files["settingsRouting"],
+)
+
+check(
+    "V286 the chapter and the friendly Persian changelog record the pass",
+    "## ۱. The P0: \"only these apps\" tunnelled every app" in v286_doc
+    and "## ۳. Magic connect" in v286_doc
+    and "## ۷. What was deliberately not done" in v286_doc
+    and "MAGIC_CONNECT_AND_SPLIT_TUNNEL_V286.md" in files["readme"]
+    and "**V286:" in files["readme"]
+    and "## نسخهٔ ۲۸۶" in v286_changelog
+    and "یک دکمه، یک تصمیم" in v286_changelog,
 )
 
 check(

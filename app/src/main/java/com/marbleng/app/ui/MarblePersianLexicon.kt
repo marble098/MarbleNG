@@ -3469,6 +3469,22 @@ private val FaFriendlyVoice: Map<String, String> = mapOf(
     // MARBLE_ABOUT_REVIEW_V260 — the About page's section label. Not "cores": four tiles that are
     // the *parts* of this build, and the app itself is not one of them any more.
     "Built on" to "ساخته‌شده روی",
+    "Finding the best route" to "دارم بهترین مسیر رو پیدا می‌کنم",
+    "Finish the current measurement first" to "اول اندازه‌گیری فعلی رو تموم کن",
+    "Measures every server, then connects to the winner" to "همهٔ سرورها رو می‌سنجه، بعد به برنده وصل می‌شه",
+    "Magic connect" to "اتصال جادویی",
+    "Connect to the best" to "به بهترین وصل شو",
+    "Magic connect • wait for the running measurement to finish" to "اتصال جادویی • بذار اندازه‌گیری فعلی تموم بشه",
+    "Magic connect • MarbleNG is busy with another task" to "اتصال جادویی • ماربل‌ان‌جی سرگرم یه کار دیگه‌ست",
+    "Magic connect • the ranking is already running" to "اتصال جادویی • رتبه‌بندی همین الان در حال اجراست",
+    "Magic connect • add a server first" to "اتصال جادویی • اول یه سرور اضافه کن",
+    "Magic connect • measuring the library" to "اتصال جادویی • دارم کل کتابخونه رو می‌سنجم",
+    "Review suggested apps" to "بررسی برنامه‌های پیشنهادی",
+    "Confirm bypass" to "تأیید خروج از VPN",
+    "Checked locally; this is not a complete nationality detector. Confirming lets these apps bypass the VPN. An existing only-selected list is replaced, and the tunnel is rebuilt on the spot." to "بررسی فقط روی گوشی انجام شد و همهٔ برنامه‌های ایرانی رو قطعی نمی‌شناسه. با تأیید، این برنامه‌ها از VPN بیرون می‌مونن. فهرست «فقط انتخاب‌شده‌ها» اگه وجود داشته باشه جایگزین می‌شه و تونل همون لحظه از نو ساخته می‌شه.",
+    "Review domestic apps" to "بررسی برنامه‌های ایرانی",
+    "Reading visible apps…" to "دارم برنامه‌های قابل مشاهده رو می‌خونم…",
+    "No known matches; you can select apps manually." to "برنامهٔ شناخته‌شده‌ای پیدا نشد؛ خودت می‌تونی دستی انتخاب کنی.",
 )
 
 /** The dictionary the whole product reads: base entries with the warm voice on top. */
@@ -3484,6 +3500,9 @@ private const val FA_SEGMENT = " • "
 private fun faIsolate(value: String): String = "\u2068$value\u2069"
 
 private val FaRuntimePatterns: List<Pair<Regex, (MatchResult) -> String>> = listOf(
+    Regex("""^Magic connect • (.+) is already the best route$""") to { m ->
+        "اتصال جادویی • ${faIsolate(m.groupValues[1])} همین الان بهترین مسیره"
+    },
     Regex("""^Config already exists in (.+)$""") to { m ->
         "این کانفیگ قبلاً تو ${faIsolate(m.groupValues[1])} هست"
     },

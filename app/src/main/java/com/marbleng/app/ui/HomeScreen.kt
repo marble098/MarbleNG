@@ -235,6 +235,9 @@ fun HomeScreen(
         liveJitterMs = repo.liveJitterMs,
         liveJitterSamples = repo.liveJitterSamples,
         benchmarkedJitterMs = heroBenchmark?.jitterMs,
+        // MARBLE_JITTER_WINDOW_V286 — the benchmark's own delta count, not its sample count: the
+        // tile and the Servers row now grade the same measurement with the same arithmetic.
+        benchmarkJitterDeltas = heroBenchmark?.jitterDeltas ?: -1,
         benchmarkSampleCount = heroBenchmark?.sampleCount ?: 0,
         benchmarkSuccessPercent = heroBenchmark?.success ?: 0
     )
@@ -476,6 +479,21 @@ fun HomeScreen(
                     // about the connection they are looking at.
                     Column(verticalArrangement = Arrangement.spacedBy(MarbleSpace.SM.dp)) {
                         MarbleSectionHeader(title = trx("Quick Actions"))
+                        // MARBLE_MAGIC_CONNECT_V286 — the brief's own ask, at the top of the row
+                        // where a connect belongs: one tap finds the best measured route in the
+                        // whole library and dials it. It is a full-width control because its job
+                        // needs a sentence ("measures every server, then connects to the winner"),
+                        // and a tile that filled a third of the row with that sentence would be a
+                        // clipped paragraph. Smart Rank stays beside the lab below: ranking without
+                        // connecting is still a different, useful verb.
+                        MarbleMagicConnectButton(
+                            onClick = { repo.magicConnect(onConnect) },
+                            busy = repo.magicConnectInFlight,
+                            connecting = repo.state == "CONNECTING",
+                            enabled = repo.profiles.isNotEmpty() &&
+                                !repo.probeActive && !repo.probeCancelling,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(MarbleSpace.INNER.dp),
                             modifier = Modifier

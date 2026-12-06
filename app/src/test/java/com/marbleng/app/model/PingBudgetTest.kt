@@ -24,11 +24,18 @@ class PingBudgetTest {
     }
 
     @Test
-    fun jitterMeasurementAlwaysCollectsAtLeastTwoSamples() {
-        assertEquals(2, PingBudget.jitterSamples(1))
-        assertEquals(2, PingBudget.jitterSamples(0))
-        assertEquals(3, PingBudget.jitterSamples(3))
-        assertEquals(PingBudget.SAMPLES_MAX, PingBudget.jitterSamples(400))
+    fun jitterMeasurementAlwaysCarriesAChainNotAPair() {
+        // MARBLE_JITTER_WINDOW_V286 — the floor is now a *chain*, not a pair.
+        //
+        // One delta is not a statistic, and the bench's own minimum is three deltas
+        // (`JitterTruth.BENCHMARK_MIN_DELTAS`), so a batch that only ever carries one delta can
+        // never publish the number the row is asking for. The floor therefore sits one sample above
+        // the delta minimum: five samples carry four deltas, and the smallest batch still answers.
+        assertEquals(5, PingBudget.jitterSamples(1))
+        assertEquals(5, PingBudget.jitterSamples(0))
+        assertEquals(5, PingBudget.jitterSamples(3))
+        assertEquals(8, PingBudget.jitterSamples(400))
+        assertEquals(PingBudget.SAMPLES_MAX, PingBudget.samples(400))
     }
 
     @Test

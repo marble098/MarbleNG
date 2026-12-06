@@ -126,6 +126,21 @@ class AppRepository(private val context: Context, val xray: XrayManager) {
 
     private val rankGate = SmartRankGate()
 
+    /**
+     * MARBLE_MAGIC_CONNECT_V286 — the one-tap connect's own gate.
+     *
+     * One instance, one flow: the Home button and the Servers button are two doors into the same
+     * run, so a tap on one while the other is measuring answers BUSY instead of starting a second
+     * ranking. It is separate from [rankGate] on purpose — Smart Rank is a measurement the reader
+     * watches, magic connect is a connect they asked for, and a shared one-second cooldown would
+     * make either refuse the other's second tap.
+     */
+    private val magicGate = SmartRankGate()
+
+    /** True while a magic-connect ranking run is in flight; both buttons read it for their label. */
+    var magicConnectInFlight by mutableStateOf(false)
+        private set
+
     private val SETTINGS_WRITE_DEBOUNCE_MS = 400L
 
     private val settingsWriter = Executors.newSingleThreadScheduledExecutor { runnable ->
@@ -1822,7 +1837,7 @@ fun updateTelemetry(downBps: Long, upBps: Long) {
         }
     }
 
-fun updateRouteQuality(
+    fun updateRouteQuality(
         pingMs: Int,
         jitterMs: Int = -1,
         sampleCount: Int = -1,
@@ -1832,6 +1847,19 @@ fun updateRouteQuality(
         tailLatencyMs: Int = -1,
         holdQuality: Boolean = false
     ) {
+        /**
+         * MARBLE_JITTER_WINDOW_V286 — a measured call must be able to say "not measured".
+         *
+         * V285 read `jitterSampleCount = -1` as "the caller did not say", which is right for the
+         * default but became a stale-value bug on the live route: a cycle that answered
+         * `JitterTruth.UNKNOWN_MS` with its own honest delta count still passed
+         * `jitterSampleCount >= 0`, so the *count* moved while the *value* kept the previous cycle's
+         * milliseconds. The tile then read a warm count beside an ancient value, which is the
+         * "number that does not describe the path" the whole pass exists to remove. A negative
+         * count is "unstated"; a non-negative count with `jitterMs < 0` is a real "unmeasured" and
+         * clears both fields.
+         */
+        val jitterUnmeasured = jitterSampleCount >= 0 && jitterMs < 0
         if (pingMs <= 0) return
 
         val honestPing = LinkQualityEstimator.sanitaryRtt(pingMs)
@@ -1849,6 +1877,8 @@ fun updateRouteQuality(
             livePingMs = honestPing
             if (jitterMs >= 0) {
                 liveJitterMs = jitterMs.coerceIn(0, 10_000)
+            } else if (jitterUnmeasured) {
+                liveJitterMs = 0
             }
 
             if (!holdQuality) {
@@ -2050,11 +2080,21 @@ fun resetTelemetry() {
     fun updateSettings(v: AppSettings, coalesceWrite: Boolean = false) {
         val previous = settings
         val debugChanged = previous.debugModeEnabled != v.debugModeEnabled
+        // MARBLE_SPLIT_TUNNEL_V286 — split-tunnel membership is tunnel configuration, not a
+        // preference. `addAllowedApplication`/`addDisallowedApplication` are fixed for the life of a
+        // `VpnService` Tun, so a toggle that only rewrote settings would not reach the running
+        // tunnel until the reader disconnected and reconnected — and the switch would look broken in
+        // the one place it is read. It joins this predicate, so the tunnel is rebuilt the same way a
+        // DNS or address-family change rebuilds it.
+        val splitTunnelChanged = previous.splitTunnelMode != v.splitTunnelMode ||
+            previous.splitTunnelPackages != v.splitTunnelPackages ||
+            previous.customRoutingEnabled != v.customRoutingEnabled
         val familyChanged = previous.addressFamilyMode != v.addressFamilyMode ||
             previous.ipv6Enabled != v.ipv6Enabled ||
             previous.dnsQueryStrategy != v.dnsQueryStrategy ||
             previous.dnsFakeIpEnabled != v.dnsFakeIpEnabled ||
-            previous.dnsHijackEnabled != v.dnsHijackEnabled
+            previous.dnsHijackEnabled != v.dnsHijackEnabled ||
+            splitTunnelChanged
         val activeProfile = if (familyChanged && state in setOf("CONNECTED", "CONNECTING")) {
             if (state == "CONNECTED") profile(activeProfileId, activeProfileSourceId)
             else profile(selectedProfileId, selectedProfileSourceId)
@@ -2826,6 +2866,9 @@ private fun postToMain(block: () -> Unit) {
                 // row reading as an impossibly fast server. The status names the failure; the
                 // zero never reaches scoring either way (recordLiveObservation drops it).
                 "measured" to measured,
+                // MARBLE_JITTER_WINDOW_V286 — the delta count beside the value, so a report that
+                // says "jitter was not published" also says how far the chain got.
+                "jitterDeltas" to (probe?.jitterDeltas ?: -1),
                 "status" to if (measured > 0) {
                     "ok"
                 } else {
@@ -4661,50 +4704,161 @@ private fun postToMain(block: () -> Unit) {
         }
     }
 
-    fun smart(onBest: (ProxyProfile) -> Unit) {
-        task("Marble Intelligence • selecting route") {
-            val available = enabledProfilesSnapshot()
-            if (available.isEmpty()) {
-                message = "No enabled servers to test"
-                return@task
+    /**
+     * MARBLE_MAGIC_CONNECT_V286 — one tap, two questions, one answer.
+     *
+     * The reader asked for a button that "finds the best server in every respect and connects" on
+     * *both* Home and Servers. The product already had the two halves and neither was that button:
+     *
+     *  - `smart { best -> onConnect(best) }` runs a full race/rank over the library and hands the
+     *    winner to whatever the caller does with it — the Servers long-press, and nowhere else;
+     *  - `runAutoServerSelection(connect = true)` applies the automatic-connect *policy*'s pick and
+     *    starts it, but it ranks only what has already been measured, and from Home there was no way
+     *    to reach it at all.
+     *
+     * Magic connect is the join: rank the whole library (so "best" means measured, not stored), then
+     * connect to the winner through the same `onConnect` path every other connect uses, so the VPN
+     * consent gate and the permission queue are unchanged. A few consequences are deliberate:
+     *
+     *  - **It refuses to be a second flow.** `repo.task()` is a global gate and `smart` already owns
+     *    it; two magic taps in the same second would otherwise land on "MarbleNG is busy". The
+     *    [SmartRankGate] is the same one Smart Rank uses, so the cooldown and the busy answer are the
+     *    ones the product already speaks.
+     *  - **A running sweep is stopped, not raced.** `smart`'s own preflight cancels a batch it
+     *    replaces; both entry points call this while `probeActive` is true (Servers offers Stop in
+     *    that state), so the tap is ignored with the reason said out loud rather than silently
+     *    halving two measurements.
+     *  - **An already-live route is not rebuilt.** If the winner is the connected profile the tunnel
+     *    is left alone: `startConnection` would debounce it into a no-op anyway, and saying "already
+     *    on the best route" is more useful than a flash of CONNECTING.
+     *
+     * @return true when a ranking run was started. The caller's label was already switched to the
+     * progress state by `task`; false means nothing will happen and [message] says why.
+     */
+    fun magicConnect(onConnect: (ProxyProfile) -> Unit): Boolean {
+        if (probeActive || probeCancelling) {
+            message = "Magic connect • wait for the running measurement to finish"
+            return false
+        }
+        if (taskInFlight.get()) {
+            message = "Magic connect • MarbleNG is busy with another task"
+            return false
+        }
+        if (magicConnectInFlight) {
+            message = "Magic connect • the ranking is already running"
+            return false
+        }
+        // The gate is acquired only once there is work to protect, so an empty library or a busy
+        // app cannot leave a cooldown behind that the reader never spent.
+        if (enabledProfilesSnapshot().isEmpty()) {
+            message = "Magic connect • add a server first"
+            return false
+        }
+        val gate = magicGate.tryAcquire()
+        if (gate.verdict != SmartRankGate.Verdict.ACCEPTED) {
+            message = gate.message
+            diagnostics.event(
+                "APP", "magic-connect-gated",
+                "verdict" to gate.verdict.name,
+                "retryMs" to gate.retryInMs
+            )
+            return false
+        }
+        // MARBLE_MAGIC_CONNECT_V286 — `inFlight` is set by the completion contract, never before it.
+        //
+        // These two statements are one unit: every path that can leave `smart` without running must
+        // also clear the flag, or both buttons stay on "Finding the best route" for the rest of the
+        // session. `smart`'s `onDone` is called from a `finally` *and* on a rejected task, so the
+        // only window that needs closing here is the one between arming the flag and handing the run
+        // over — `accepted` tells us whether a run exists at all.
+        postToMain { magicConnectInFlight = true }
+        message = "Magic connect • measuring the library"
+        diagnostics.event(
+            "APP", "magic-connect",
+            "profiles" to enabledProfilesSnapshot().size,
+            "connected" to (state == "CONNECTED"),
+            "current" to activeProfileId.take(12)
+        )
+        smart(
+            onBest = { best ->
+                val live = state == "CONNECTED" && activeProfileId == best.id
+                if (live) {
+                    message = "Magic connect • ${best.name} is already the best route"
+                } else {
+                    message = "Magic connect • ${best.name}"
+                    onConnect(best)
+                }
+            },
+            // MARBLE_MAGIC_CONNECT_V286 — the gate is released on *completion*, not on success.
+            // A run that finds no working candidate never calls `onBest`, and a `finally`-style hook
+            // is the only place that covers "finished", "cancelled" and "found nothing" alike; the
+            // first draft released the gate inside `onBest`, so one empty ranking left both buttons
+            // permanently on "Finding the best route".
+            onDone = {
+                magicGate.release()
+                postToMain { magicConnectInFlight = false }
+                diagnostics.event("APP", "magic-connect-done")
             }
-            val engine = BenchmarkEngine(xray, intelligence)
+        )
+        return true
+    }
 
-            val selectSettings = if (settings.probeMethod != ProbeMethod.REAL_DELAY) {
-                settings.copy(probeMethod = ProbeMethod.REAL_DELAY)
-            } else {
-                settings
-            }
-            if (settings.intelligenceEnabled && settings.raceConnectEnabled && available.size > 1) {
-                val raced = engine.race(
+    /**
+     * Rank the library and hand the winner to [onBest].
+     *
+     * [onDone] runs when the run is over for any reason — winner found, nothing found, cancelled or
+     * thrown. Magic connect uses it to release its gate; Smart Rank ignores it.
+     */
+    fun smart(onBest: (ProxyProfile) -> Unit, onDone: () -> Unit = {}) {
+        val accepted = task("Marble Intelligence • selecting route") {
+            try {
+                val available = enabledProfilesSnapshot()
+                if (available.isEmpty()) {
+                    message = "No enabled servers to test"
+                    return@task
+                }
+                val engine = BenchmarkEngine(xray, intelligence)
+
+                val selectSettings = if (settings.probeMethod != ProbeMethod.REAL_DELAY) {
+                    settings.copy(probeMethod = ProbeMethod.REAL_DELAY)
+                } else {
+                    settings
+                }
+                if (settings.intelligenceEnabled && settings.raceConnectEnabled && available.size > 1) {
+                    val raced = engine.race(
+                        available,
+                        selectSettings,
+                        onCandidates = ::beginProbeBatch,
+                        onStart = ::markProbeStart,
+                        onResult = ::markProbeResult
+                    ) { n -> message = "Connection race • $n" }
+                    if (probeShouldStop()) return@task
+                    endProbeBatch()
+                    if (raced != null) {
+                        mergeBenchmarks(listOf(raced.second))
+                        message = "Race winner: ${raced.first.name}"
+                        android.os.Handler(android.os.Looper.getMainLooper()).post { onBest(raced.first) }
+                        return@task
+                    }
+                }
+                val results = engine.run(
                     available,
                     selectSettings,
                     onCandidates = ::beginProbeBatch,
                     onStart = ::markProbeStart,
-                    onResult = ::markProbeResult
-                ) { n -> message = "Connection race • $n" }
-                if (probeShouldStop()) return@task
-                endProbeBatch()
-                if (raced != null) {
-                    mergeBenchmarks(listOf(raced.second))
-                    message = "Race winner: ${raced.first.name}"
-                    android.os.Handler(android.os.Looper.getMainLooper()).post { onBest(raced.first) }
-                    return@task
-                }
+                    onResult = ::markProbeResult,
+                    shouldStop = probeShouldStop
+                ) { a, b, n -> message = "Tunnel intelligence $a/$b • $n" }
+                mergeBenchmarks(results)
+                val best = results.firstOrNull { it.success > 0 }?.let { profile(it.profileId) }
+                message = if (best == null) "No working candidate" else "Best: ${best.name}"
+                best?.let { android.os.Handler(android.os.Looper.getMainLooper()).post { onBest(it) } }
+            } finally {
+                // MARBLE_MAGIC_CONNECT_V286 — "finished" includes "found nothing" and "thrown".
+                postToMain { onDone() }
             }
-            val results = engine.run(
-                available,
-                selectSettings,
-                onCandidates = ::beginProbeBatch,
-                onStart = ::markProbeStart,
-                onResult = ::markProbeResult,
-                shouldStop = probeShouldStop
-            ) { a, b, n -> message = "Tunnel intelligence $a/$b • $n" }
-            mergeBenchmarks(results)
-            val best = results.firstOrNull { it.success > 0 }?.let { profile(it.profileId) }
-            message = if (best == null) "No working candidate" else "Best: ${best.name}"
-            best?.let { android.os.Handler(android.os.Looper.getMainLooper()).post { onBest(it) } }
         }
+        if (!accepted) postToMain { onDone() }
     }
 
     fun smartRank() = smartRankSource("all")
