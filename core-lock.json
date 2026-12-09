@@ -8,10 +8,10 @@
   },
   "hev": {
     "repo": "heiher/hev-socks5-tunnel",
-    "tag": "snapshot",
-    "commit": "0bdd8569092169ee86d34f0cd341e1180327c3ca",
-    "publishedAt": "2026-12-05T16:13:10Z",
-    "prerelease": true
+    "tag": "2.21.0",
+    "commit": "74a76b9eca60f34b72f333f8664d353a0c9adf20",
+    "publishedAt": "2026-12-08T15:35:06Z",
+    "prerelease": false
   },
   "singbox": {
     "repo": "shtorm-7/sing-box-extended",
@@ -34,6 +34,6 @@
     "publishedAt": "2026-07-12T09:48:53Z",
     "prerelease": false
   },
-  "updated": "2026-12-08",
+  "updated": "2026-12-09",
   "rule": "latest-published"
 }
